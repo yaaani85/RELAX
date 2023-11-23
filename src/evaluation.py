@@ -5,23 +5,16 @@ import dataclasses
 import logging
 from abc import abstractmethod
 
-from custom_typing import LongTensor, FloatTensor
+from src.custom_typing import LongTensor, FloatTensor, RANK_OPTIMISTIC, RANK_PESSIMISTIC, RANK_REALISTIC, RANK_TYPES
 from typing import Collection, List, Mapping, MutableMapping, Optional, Tuple, Union, cast
-
-from pykeen.evaluation.rank_based_evaluator import RANK_OPTIMISTIC, RANK_PESSIMISTIC, RANK_REALISTIC, RANK_TYPES
 
 import numpy as np
 import pandas as pd
 import torch
-import tqdm
 
 __all__ = [
     "RankingMetricAggregator",
     # "evaluate", # TODO: Make evaluate to work for offline evaluation
-    "MACRO_AVERAGE",
-    "MICRO_AVERAGE", "RankingMetricAggregator",
-    "_Ranks", "filter_ranks",
-    "score_to_rank_multi_target"
 ]
 
 logger = logging.getLogger(__name__)
@@ -33,10 +26,10 @@ MACRO_AVERAGE = "macro"
 @dataclasses.dataclass
 class _Ranks:
     """Rank results."""
-    #: The optimistic rank (i.e. best among equal scores)
+    # The optimistic rank (i.e. best among equal scores)
     optimistic: LongTensor
 
-    #: The pessimistic rank (i.e. worst among equal scores)
+    # The pessimistic rank (i.e. worst among equal scores)
     pessimistic: LongTensor
 
     #: The expected rank

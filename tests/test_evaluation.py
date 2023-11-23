@@ -14,7 +14,7 @@ def _test_score_to_rank_multi_target(average: str):
     scores = torch.rand(batch_size, num_entities, generator=generator)
     targets = torch.stack([
         torch.randint(high=batch_size, size=(num_positives,)),
-        torch.randint(high=num_entities, size=(num_positives,)),
+        torch.randint(high=num_entities, size=(num_positives,))
     ], dim=0)
     ranks_ = score_to_rank_multi_target(
         scores=scores,
