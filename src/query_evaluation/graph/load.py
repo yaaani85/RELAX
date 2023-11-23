@@ -1,7 +1,7 @@
 import logging
 from typing import TextIO
 
-from condensed_summaries.graph import HashVertexGraph
+from query_evaluation.graph import HashVertexGraph
 
 from rdflib import Graph as RDFGraph, Literal
 
