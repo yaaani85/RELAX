@@ -5,7 +5,8 @@ import dataclasses
 import logging
 from abc import abstractmethod
 
-from src.custom_typing import LongTensor, FloatTensor, RANK_OPTIMISTIC, RANK_PESSIMISTIC, RANK_REALISTIC, RANK_TYPES
+from query_evaluation.custom_typing import LongTensor, FloatTensor, RANK_OPTIMISTIC, RANK_PESSIMISTIC, RANK_REALISTIC, \
+    RANK_TYPES
 from typing import Collection, List, Mapping, MutableMapping, Optional, Tuple, Union, cast
 
 import numpy as np
@@ -43,7 +44,7 @@ class _Ranks:
         """Return the realistic rank, i.e. the average of optimistic and pessimistic rank."""
         return 0.5 * (self.optimistic + self.pessimistic).float()
 
-    def __post_init__(self):
+    def __post_init__(self) -> None:
         """Error checking."""
         assert (self.optimistic > 0).all()
         assert (self.pessimistic > 0).all()
@@ -312,5 +313,5 @@ class RankingMetricAggregator(ScoreAggregator):
         result[f"{RANK_REALISTIC}.expected_mean_rank"] = expected_mean_rank
         result[f"{RANK_REALISTIC}.adjusted_mean_rank"] = result[f"{RANK_REALISTIC}.mean_rank"] / expected_mean_rank
         result[f"{RANK_REALISTIC}.adjusted_mean_rank_index"] = 1 - (
-            (result[f"{RANK_REALISTIC}.mean_rank"] - 1) / (expected_mean_rank - 1))
+                (result[f"{RANK_REALISTIC}.mean_rank"] - 1) / (expected_mean_rank - 1))
         return result

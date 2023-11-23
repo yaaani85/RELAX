@@ -1,11 +1,11 @@
 """Tests for evaluation."""
 import torch
 
-from src.evaluation import MACRO_AVERAGE, MICRO_AVERAGE, RankingMetricAggregator, _Ranks, filter_ranks, \
+from query_evaluation.evaluation import MACRO_AVERAGE, MICRO_AVERAGE, RankingMetricAggregator, _Ranks, filter_ranks, \
     score_to_rank_multi_target
 
 
-def _test_score_to_rank_multi_target(average: str):
+def _test_score_to_rank_multi_target(average: str) -> None:
     """Actually test score_to_rank_multi_target."""
     generator = torch.manual_seed(seed=42)
     batch_size = 2
@@ -24,7 +24,7 @@ def _test_score_to_rank_multi_target(average: str):
     _verify_ranks(ranks_, average, num_entities, num_positives)
 
 
-def _verify_ranks(ranks_: _Ranks, average: str, num_entities: int, num_positives: int):
+def _verify_ranks(ranks_: _Ranks, average: str, num_entities: int, num_positives: int) -> None:
     for ranks in (ranks_.pessimistic, ranks_.optimistic, ranks_.realistic, ranks_.expected_rank):
         assert ranks is not None
         assert ranks.shape == (num_positives,)
@@ -34,17 +34,17 @@ def _verify_ranks(ranks_: _Ranks, average: str, num_entities: int, num_positives
     assert (ranks_.weight is None) == (average == MICRO_AVERAGE)
 
 
-def test_score_to_rank_multi_target_micro():
+def test_score_to_rank_multi_target_micro() -> None:
     """Test score_to_rank_multi_target with micro averaging."""
     _test_score_to_rank_multi_target(average=MICRO_AVERAGE)
 
 
-def test_score_to_rank_multi_target_macro():
+def test_score_to_rank_multi_target_macro() -> None:
     """Test score_to_rank_multi_target with macro averaging."""
     _test_score_to_rank_multi_target(average=MACRO_AVERAGE)
 
 
-def test_score_to_rank_infinity():
+def test_score_to_rank_infinity() -> None:
     """Test score to rank with infinity scores."""
     batch_size = 2
     num_entities = 7
@@ -62,7 +62,7 @@ def test_score_to_rank_infinity():
     _verify_ranks(ranks_, average=MACRO_AVERAGE, num_entities=num_entities, num_positives=num_positives)
 
 
-def test_score_to_rank_multi_target_manual():
+def test_score_to_rank_multi_target_manual() -> None:
     """Test score_to_rank_multi_target on a manual curated examples."""
     targets = torch.as_tensor(data=[[0, 0], [0, 1], [1, 0]]).t()
     scores = torch.as_tensor(data=[
@@ -92,7 +92,7 @@ def test_score_to_rank_multi_target_manual():
     assert torch.allclose(macro_ranks_.weight, expected_weight)
 
 
-def _test_evaluator(average: str):
+def _test_evaluator(average: str) -> None:
     # reproducible testing
     generator = torch.manual_seed(seed=42)
     device = torch.device("cuda") if torch.cuda.is_available() else torch.device("cpu")
@@ -136,17 +136,17 @@ def _test_evaluator(average: str):
             assert 0 <= value <= 1, key
 
 
-def test_evaluator_micro_average():
+def test_evaluator_micro_average() -> None:
     """Test evaluator with micro averaging."""
     _test_evaluator(average=MICRO_AVERAGE)
 
 
-def test_evaluator_macro_average():
+def test_evaluator_macro_average() -> None:
     """Test evaluator with macro averaging."""
     _test_evaluator(average=MACRO_AVERAGE)
 
 
-def test_filter_ranks_manually():
+def test_filter_ranks_manually() -> None:
     """Test filter_ranks."""
     # corner case: every rank is one, everything in same batch
     num_entities = 5
