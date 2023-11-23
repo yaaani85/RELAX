@@ -1,7 +1,8 @@
 """Tests for evaluation."""
 import torch
 
-from ..evaluation import MACRO_AVERAGE, MICRO_AVERAGE,RankingMetricAggregator, _Ranks, filter_ranks, score_to_rank_multi_target
+from src.evaluation import MACRO_AVERAGE, MICRO_AVERAGE, RankingMetricAggregator, _Ranks, filter_ranks, \
+    score_to_rank_multi_target
 
 
 def _test_score_to_rank_multi_target(average: str):
