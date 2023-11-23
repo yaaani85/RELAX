@@ -31,4 +31,3 @@ def normalize_rank_type(rank: str | None) -> RankType:
     if rank not in RANK_TYPES:
         raise ValueError(f"Invalid target={rank}. Possible values: {RANK_TYPES}")
     return cast(RankType, rank)
-
