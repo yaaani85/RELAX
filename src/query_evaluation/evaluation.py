@@ -313,5 +313,5 @@ class RankingMetricAggregator(ScoreAggregator):
         result[f"{RANK_REALISTIC}.expected_mean_rank"] = expected_mean_rank
         result[f"{RANK_REALISTIC}.adjusted_mean_rank"] = result[f"{RANK_REALISTIC}.mean_rank"] / expected_mean_rank
         result[f"{RANK_REALISTIC}.adjusted_mean_rank_index"] = 1 - (
-                (result[f"{RANK_REALISTIC}.mean_rank"] - 1) / (expected_mean_rank - 1))
+            (result[f"{RANK_REALISTIC}.mean_rank"] - 1) / (expected_mean_rank - 1))
         return result
