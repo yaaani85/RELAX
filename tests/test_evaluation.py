@@ -28,8 +28,8 @@ def _verify_ranks(ranks_: _Ranks, average: str, num_entities: int, num_positives
     for ranks in (ranks_.pessimistic, ranks_.optimistic, ranks_.realistic, ranks_.expected_rank):
         assert ranks is not None
         assert ranks.shape == (num_positives,)
-        assert (ranks >= 1).all()
-        assert (ranks <= num_entities).all()
+        assert (ranks >= 1).all()  # type:ignore[attr-defined]
+        assert (ranks <= num_entities).all()  # type:ignore[attr-defined]
     assert (ranks_.optimistic <= ranks_.pessimistic).all()
     assert (ranks_.weight is None) == (average == MICRO_AVERAGE)
 
@@ -77,6 +77,7 @@ def test_score_to_rank_multi_target_manual() -> None:
         targets=targets,
         average=MICRO_AVERAGE,
     )
+    assert micro_ranks_.expected_rank is not None
     assert torch.allclose(micro_ranks_.expected_rank, expected_expected_rank_micro)
     assert micro_ranks_.weight is None
 
@@ -87,8 +88,10 @@ def test_score_to_rank_multi_target_manual() -> None:
         targets=targets,
         average=MACRO_AVERAGE,
     )
+    assert macro_ranks_.expected_rank is not None
     assert torch.allclose(macro_ranks_.expected_rank, expected_expected_rank_macro)
     expected_weight = torch.as_tensor(data=[0.5, 0.5, 1.0])
+    assert macro_ranks_.weight is not None
     assert torch.allclose(macro_ranks_.weight, expected_weight)
 
 
@@ -157,4 +160,4 @@ def test_filter_ranks_manually() -> None:
         ranks=ranks,
         batch_id=batch_id,
     )
-    assert (filtered_rank >= 1).all()
+    assert (filtered_rank >= 1).all()  # type:ignore[attr-defined]

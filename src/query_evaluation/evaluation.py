@@ -42,12 +42,14 @@ class _Ranks:
     @property
     def realistic(self) -> FloatTensor:
         """Return the realistic rank, i.e. the average of optimistic and pessimistic rank."""
-        return 0.5 * (self.optimistic + self.pessimistic).float()
+        sum: LongTensor = self.optimistic + self.pessimistic
+        float_sum: FloatTensor = sum.float()
+        return float_sum * 0.5   # type:ignore[return-value]
 
     def __post_init__(self) -> None:
         """Error checking."""
-        assert (self.optimistic > 0).all()
-        assert (self.pessimistic > 0).all()
+        assert (self.optimistic > 0).all()  # type:ignore[attr-defined]
+        assert (self.pessimistic > 0).all()  # type:ignore[attr-defined]
 
 
 def compute_ranks_from_scores(
@@ -93,7 +95,7 @@ def filter_ranks(
     same_batch = batch_id.unsqueeze(dim=0) == batch_id.unsqueeze(dim=1)
     adjusted_ranks = ranks - (smaller_rank & same_batch).sum(dim=1)
     assert (adjusted_ranks > 0).all()
-    return adjusted_ranks
+    return adjusted_ranks   # type:ignore[no-any-return]
 
 
 def score_to_rank_multi_target(
@@ -198,8 +200,10 @@ def _weighted_mean(
     """
     tensor = tensor.float()
     if weight is None:
-        return tensor.mean()
-    return (tensor * weight).sum() / weight.sum()
+        return tensor.mean()  # type:ignore[no-any-return]
+
+    weighted_mean = (tensor * weight).sum() / weight.sum()
+    return weighted_mean    # type:ignore[no-any-return]
 
 
 class _RankingMetricAggregator:
@@ -214,13 +218,15 @@ class _RankingMetricAggregator:
 
     def process_ranks(self, ranks: torch.Tensor, weight: Optional[torch.Tensor]) -> None:
         """Process a tensor of ranks, with optional weights."""
-        assert (ranks > 0).all()
+        assert (ranks > 0).all()  # type:ignore[attr-defined]
         self._data.append((
             ranks.shape[0] if weight is None else int(weight.sum()),  # assume sum to integer
             _weighted_mean(ranks, weight=weight).item(),
             _weighted_mean(ranks.float().reciprocal(), weight=weight).item(),
             *(
-                _weighted_mean(ranks <= k, weight=weight).item()
+                _weighted_mean(
+                    ranks <= k,  # type:ignore[arg-type]
+                    weight=weight).item()
                 for k in self.ks
             ),
         ))
