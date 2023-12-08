@@ -7,7 +7,7 @@ from abc import ABC, abstractmethod
 
 from query_evaluation.custom_typing import LongTensor, FloatTensor, RANK_OPTIMISTIC, RANK_PESSIMISTIC, RANK_REALISTIC, \
     RANK_TYPES
-from typing import Collection, List, Mapping, MutableMapping, Optional, Tuple, Union, cast
+from typing import Collection, Mapping, MutableMapping, Optional, cast
 
 from gqs.query_represenation.torch import TorchQuery
 
@@ -236,7 +236,7 @@ class _RankingMetricAggregator:
             ks: Collection[int] = (1, 3, 5, 10),
     ):
         self.ks = ks
-        self._data: List[Tuple[Union[int, float], ...]] = []
+        self._data: list[tuple[int | float, ...]] = []
 
     def process_ranks(self, ranks: torch.Tensor, weight: Optional[torch.Tensor]) -> None:
         """Process a tensor of ranks, with optional weights."""
@@ -302,8 +302,8 @@ class RankingMetricAggregator(ScoreAggregator):
             rank_type: _RankingMetricAggregator(ks=ks)
             for rank_type in RANK_TYPES
         }
-        self._expected_ranks: List[torch.Tensor] = []
-        self._expected_ranks_weights: List[Optional[torch.Tensor]] = []
+        self._expected_ranks: list[torch.Tensor] = []
+        self._expected_ranks_weights: list[Optional[torch.Tensor]] = []
 
     def process_score(self, score: Score) -> None:
         raise NotImplementedError("Not yet implemented")
@@ -339,7 +339,7 @@ class RankingMetricAggregator(ScoreAggregator):
         if any(w is None for w in self._expected_ranks_weights):
             weights = None
         else:
-            weights = torch.cat(cast(List[torch.Tensor], self._expected_ranks_weights))
+            weights = torch.cat(cast(list[torch.Tensor], self._expected_ranks_weights))
         expected_mean_rank = _weighted_mean(tensor=torch.cat(self._expected_ranks), weight=weights).item()
         result[f"{RANK_REALISTIC}.expected_mean_rank"] = expected_mean_rank
         result[f"{RANK_REALISTIC}.adjusted_mean_rank"] = result[f"{RANK_REALISTIC}.mean_rank"] / expected_mean_rank
