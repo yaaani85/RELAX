@@ -3,15 +3,32 @@
 """Implementation of ranked based evaluator."""
 import dataclasses
 import logging
-from abc import abstractmethod
+from abc import ABC, abstractmethod
 
 from query_evaluation.custom_typing import LongTensor, FloatTensor, RANK_OPTIMISTIC, RANK_PESSIMISTIC, RANK_REALISTIC, \
     RANK_TYPES
 from typing import Collection, List, Mapping, MutableMapping, Optional, Tuple, Union, cast
 
+from gqs.query_represenation.torch import TorchQuery
+
 import numpy as np
 import pandas as pd
 import torch
+
+from query_evaluation.ranker import Ranking
+
+
+class Score:
+    pass
+
+
+class Evaluator(ABC):
+    """ABC for now, but this is likely to become the only implementation."""
+
+    def evaluate(self, query: TorchQuery, ranking: Ranking) -> Score:
+        return Score()
+#
+
 
 __all__ = [
     "RankingMetricAggregator",
@@ -152,8 +169,12 @@ def score_to_rank_multi_target(
     return ranks
 
 
-class ScoreAggregator:
+class ScoreAggregator(ABC):
     """An aggregator for scores."""
+
+    @abstractmethod
+    def process_score(self, score: Score) -> None:
+        pass
 
     @abstractmethod
     def process_scores_(
@@ -171,8 +192,9 @@ class ScoreAggregator:
         :param targets: shape: (2, nnz)
             The answer entities, in format (batch_id, entity_id).
         """
-        raise NotImplementedError
+        pass
 
+    @abstractmethod
     def finalize(self) -> Mapping[str, float]:
         """
         Finalize aggregation and extract result.
@@ -180,7 +202,7 @@ class ScoreAggregator:
         :return:
             A mapping from metric names to the scalar metric values.
         """
-        raise NotImplementedError
+        pass
 
 
 def _weighted_mean(
@@ -282,6 +304,9 @@ class RankingMetricAggregator(ScoreAggregator):
         }
         self._expected_ranks: List[torch.Tensor] = []
         self._expected_ranks_weights: List[Optional[torch.Tensor]] = []
+
+    def process_score(self, score: Score) -> None:
+        raise NotImplementedError("Not yet implemented")
 
     @torch.no_grad()
     def process_scores_(
