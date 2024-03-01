@@ -1,7 +1,7 @@
 from typing import Optional
 from gqs.dataset import Dataset as GQSDataset
 # TODO either make "qet_query_dataset" class method of QEDataset or staticmethod at QQSDataset
-from query_evaluation.graph.load import loadTripleFile_non_robust
+from query_evaluation.graph.load import loadTripleFile_non_robust, loadRDF_ignoring_literals
 from gqs.loader import get_query_datasets
 from gqs.sample import Sample
 from query_evaluation.graph.graph import HashVertexGraph
@@ -24,7 +24,7 @@ class QEDataset(GQSDataset):
     def train_and_validation_graph(self) -> HashVertexGraph[str, str]:
         with open(self.train_split_location()) as train:
             with open(self.validation_split_location()) as valid:
-                train_and_validation_graph: HashVertexGraph[str, str] = loadTripleFile_non_robust([train, valid])
+                train_and_validation_graph: HashVertexGraph[str, str] = loadRDF_ignoring_literals([train, valid])
                 return train_and_validation_graph
 
     @property

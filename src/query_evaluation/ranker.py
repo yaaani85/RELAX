@@ -22,28 +22,29 @@ class Ranker(ABC):
         pass
 
 
-def __convertRDF_to_ID_graph(RDF_graph: HashVertexGraph[str, str],
-                             e2id: EntityMapper, r2id: RelationMapper) -> HashVertexGraph[int, int]:
+def convertRDF_to_ID_graph(rdf_graph: HashVertexGraph[str, str],
+                            e2id: EntityMapper, r2id: RelationMapper) -> HashVertexGraph[int, int]:
 
+    print("converting", e2id._entitiy_and_var_mapping )
     converted: HashVertexGraph[int, int] = HashVertexGraph()
 
-    for s in RDF_graph.get_vertices():
+    for s in rdf_graph.get_vertices():
         converted.add_vertex(e2id.lookup(s))
 
-    for s in RDF_graph.get_vertices():
-        for p, o in RDF_graph.iterate_outgoing_edges_label_and_target(s):
+    for s in rdf_graph.get_vertices():
+        for p, o in rdf_graph.iterate_outgoing_edges_label_and_target(s):
             s_id = e2id.lookup(s)
             p_id = r2id.lookup(p)
             o_id = e2id.lookup(o)
             converted.add_edge(s_id, p_id, o_id)
-
+    print("converted")
     return converted
 
 
 class FrequencyRanker(Ranker):
     def __init__(self, dataset: QEDataset) -> None:
         RDF_graph: HashVertexGraph[str, str] = dataset.train_and_validation_graph
-        graph: HashVertexGraph[int, int] = __convertRDF_to_ID_graph(RDF_graph, dataset.entity_mapper, dataset.relation_mapper)
+        graph: HashVertexGraph[int, int] = convertRDF_to_ID_graph(RDF_graph, dataset.entity_mapper, dataset.relation_mapper)
 
         in_degrees: Counter[int] = Counter()
         for s in graph.get_vertices():
@@ -55,7 +56,7 @@ class FrequencyRanker(Ranker):
             scores[entity_id] = 1 / entity_in_degree
 
         self.scores = Scores(scores)
-
+        print("SCORS", scores)
     def rank(self, query: TorchQuery) -> Scores:
         return self.scores
 
@@ -64,7 +65,7 @@ class TypedFrequencyRanker(Ranker):
     def __init__(self, dataset: QEDataset) -> None:
         self.dataset = dataset
         RDF_graph: HashVertexGraph[str, str] = dataset.train_and_validation_graph
-        graph: HashVertexGraph[int, int] = __convertRDF_to_ID_graph(RDF_graph, dataset.entity_mapper, dataset.relation_mapper)
+        graph: HashVertexGraph[int, int] = convertRDF_to_ID_graph(RDF_graph, dataset.entity_mapper, dataset.relation_mapper)
 
         in_degrees_per_type: defaultdict[int, Counter[int]] = defaultdict()
 

@@ -9,6 +9,7 @@ from query_evaluation.custom_typing import LongTensor, FloatTensor, RANK_OPTIMIS
     RANK_TYPES
 from typing import Collection, Mapping, MutableMapping, Optional, cast
 
+from gqs.loader import QueryGraphBatch
 from gqs.query_representation.torch import TorchQuery
 
 import numpy as np
@@ -17,17 +18,6 @@ import torch
 
 from query_evaluation.ranker import Scores
 
-
-class Metrics:
-    pass
-
-
-class Evaluator(ABC):
-    """ABC for now, but this is likely to become the only implementation."""
-
-    def evaluate(self, query: TorchQuery, ranking: Scores) -> Metrics:
-        return Metrics()
-#
 
 
 __all__ = [
@@ -66,7 +56,7 @@ class _Ranks:
     def __post_init__(self) -> None:
         """Error checking."""
         assert (self.optimistic > 0).all()  # type:ignore[attr-defined]
-        assert (self.pessimistic > 0).all()  # type:ignore[attr-defined]
+        assert (self.pessimistic > 0).all()  # type:ignore[attr-defin/home/yaaani85/.local/lib/python3.10/site-packages/torch/utils/data/dataloader.pyed]
 
 
 def compute_ranks_from_scores(
@@ -172,9 +162,9 @@ def score_to_rank_multi_target(
 class ScoreAggregator(ABC):
     """An aggregator for scores."""
 
-    @abstractmethod
-    def process_score(self, score: Metrics) -> None:
-        pass
+    # @abstractmethod
+    # def process_score(self, score: Metrics) -> None:
+    #     pass
 
     @abstractmethod
     def process_scores_(
@@ -305,8 +295,9 @@ class RankingMetricAggregator(ScoreAggregator):
         self._expected_ranks: list[torch.Tensor] = []
         self._expected_ranks_weights: list[Optional[torch.Tensor]] = []
 
-    def process_score(self, score: Metrics) -> None:
-        raise NotImplementedError("Not yet implemented")
+    # def process_score(self, score: Metrics) -> None:
+        
+    #     raise NotImplementedError("Not yet implemented")
 
     @torch.no_grad()
     def process_scores_(
@@ -346,3 +337,28 @@ class RankingMetricAggregator(ScoreAggregator):
         result[f"{RANK_REALISTIC}.adjusted_mean_rank_index"] = 1 - (
             (result[f"{RANK_REALISTIC}.mean_rank"] - 1) / (expected_mean_rank - 1))
         return result
+
+
+class Metrics:
+    
+    # metrics = {}
+
+
+    # def get_metrics( ):
+    pass
+
+class Evaluator():
+
+    def __init__(self):
+
+        self.ranking_aggregator = RankingMetricAggregator()
+
+    def evaluate(self, targets: LongTensor, ranking: Scores) -> Metrics:
+        self.ranking_aggregator.process_scores_(ranking, targets)    
+
+         
+        print("ranking", self.ranking_aggregator._aggregators)
+         
+        exit()
+             
+#
