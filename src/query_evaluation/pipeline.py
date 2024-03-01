@@ -1,14 +1,14 @@
-from query_evaluation.evaluation import Evaluator, RankingMetricAggregator
-from query_evaluation.ranker import FrequencyRanker
+from query_evaluation.evaluation import Evaluator, Metrics, RankingMetricAggregator
+from query_evaluation.ranker import FrequencyRanker, Scores
 from query_evaluation.dataset import QEDataset
 from torch.utils.data import DataLoader
-from gqs.query_represenation.torch import TorchQuery
+from gqs.query_representation.torch import TorchQuery
 
 
 def execute_pipeline(dataset: QEDataset) -> None:
     loader = DataLoader(dataset.test_queries, batch_size=1)
 
-    score_aggregator = RankingMetricAggregator()
+    metric_aggregator = RankingMetricAggregator()
     ranker = FrequencyRanker(dataset)
 
     evaluator = Evaluator()
@@ -16,10 +16,10 @@ def execute_pipeline(dataset: QEDataset) -> None:
     for query in loader:
         assert isinstance(query, TorchQuery)
         # TODO BatchProcessing
-        ranking = ranker.rank(query)
+        scores: Scores = ranker.rank(query)
 
-        score = evaluator.evaluate(query, ranking)
+        metrics: Metrics = evaluator.evaluate(query, scores)
 
-        score_aggregator.process_score(score)
+        metric_aggregator.process_score(metrics)
 
-    score_aggregator.finalize()
+    metric_aggregator.finalize()

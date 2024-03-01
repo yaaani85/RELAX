@@ -5,7 +5,7 @@ from query_evaluation.graph.load import loadTripleFile_non_robust
 from gqs.loader import get_query_datasets
 from gqs.sample import Sample
 from query_evaluation.graph.graph import HashVertexGraph
-from gqs.query_represenation.torch import TorchQuery
+from gqs.query_representation.torch import TorchQuery
 from torch.utils.data import Dataset as TorchDataset
 
 __ALL__ = ["QEDataset"]

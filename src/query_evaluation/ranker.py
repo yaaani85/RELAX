@@ -1,56 +1,102 @@
 from abc import ABC, abstractmethod
-from gqs.query_represenation.torch import TorchQuery
+from collections import Counter, defaultdict
+from gqs.query_representation.torch import TorchQuery
+import torch
 from query_evaluation.dataset import QEDataset
+from query_evaluation.graph.graph import HashVertexGraph
+
+from gqs.mapping import RelationMapper, EntityMapper
 
 # #TODO merge with Frequency branch: Frequency --> Ranker
 
 
-class Ranking:
-    pass
+class Scores:
+    def __init__(self, scores: torch.Tensor) -> None:
+        self.scores = scores
 
 
 class Ranker(ABC):
 
     @abstractmethod
-    def rank(self, query: TorchQuery) -> Ranking:
+    def rank(self, query: TorchQuery) -> Scores:
         pass
 
 
+def __convertRDF_to_ID_graph(RDF_graph: HashVertexGraph[str, str],
+                             e2id: EntityMapper, r2id: RelationMapper) -> HashVertexGraph[int, int]:
+
+    converted: HashVertexGraph[int, int] = HashVertexGraph()
+
+    for s in RDF_graph.get_vertices():
+        converted.add_vertex(e2id.lookup(s))
+
+    for s in RDF_graph.get_vertices():
+        for p, o in RDF_graph.iterate_outgoing_edges_label_and_target(s):
+            s_id = e2id.lookup(s)
+            p_id = r2id.lookup(p)
+            o_id = e2id.lookup(o)
+            converted.add_edge(s_id, p_id, o_id)
+
+    return converted
+
+
 class FrequencyRanker(Ranker):
-
     def __init__(self, dataset: QEDataset) -> None:
-        super().__init__()
+        RDF_graph: HashVertexGraph[str, str] = dataset.train_and_validation_graph
+        graph: HashVertexGraph[int, int] = __convertRDF_to_ID_graph(RDF_graph, dataset.entity_mapper, dataset.relation_mapper)
 
-    def rank(self, query: TorchQuery) -> Ranking:
-        return Ranking()
+        in_degrees: Counter[int] = Counter()
+        for s in graph.get_vertices():
+            for _, o in graph.iterate_outgoing_edges_label_and_target(s):
+                in_degrees.update([o])
 
+        scores = torch.zeros((dataset.entity_mapper.number_of_real_entities()))
+        for entity_id, entity_in_degree in in_degrees.items():
+            scores[entity_id] = 1 / entity_in_degree
 
-#     def _get_frequency(self, query: TorchQuery)-> Ranking:
-#         print(query)
-#         print(query.edge_type)
-#         if query.edge_type == "1p":
-#             return self._get_1p_freqs()
+        self.scores = Scores(scores)
 
-#         elif query.edge_type == "1n":
-#             return self._get_ni_freqs(n=1)
-
-#         elif query.edge_type == "2n":
-#             return self._get_ni_freqs(n=1)
-
-#         elif query.edge_type == "3n":
-#             return self._get_ni_freqs(n=1)
-
-#         else:
-#             raise NotImplementedError()
-
-#     def rank(self, query: TorchQuery)-> Ranking:
-#         #TODO allow for other methods than frequency, think about design
-#         return self._get_frequency(query)
+    def rank(self, query: TorchQuery) -> Scores:
+        return self.scores
 
 
-# class FrequencyRanker():
-#     pass
+class TypedFrequencyRanker(Ranker):
+    def __init__(self, dataset: QEDataset) -> None:
+        self.dataset = dataset
+        RDF_graph: HashVertexGraph[str, str] = dataset.train_and_validation_graph
+        graph: HashVertexGraph[int, int] = __convertRDF_to_ID_graph(RDF_graph, dataset.entity_mapper, dataset.relation_mapper)
 
-#     @abstractmethod
-#     def rank(self, query: TorchQuery) -> Ranking:
-#         pass
+        in_degrees_per_type: defaultdict[int, Counter[int]] = defaultdict()
+
+        for s in graph.get_vertices():
+            for p, o in graph.iterate_outgoing_edges_label_and_target(s):
+                in_degrees_per_type[p].update([o])
+
+        self.frequencies: dict[int, torch.Tensor] = dict()
+        for p, in_degrees in in_degrees_per_type.items():
+            frequency = torch.zeros((dataset.entity_mapper.number_of_real_entities()))
+            for entity_id, entity_in_degree in in_degrees.items():
+                frequency[entity_id] = entity_in_degree
+            self.frequencies[p] = frequency
+
+    def rank(self, query: TorchQuery) -> Scores:
+
+        relevant_types: list[int] = []
+        for edge_id, s_o in enumerate(query.edge_index):
+            if self.dataset.entity_mapper.is_entity_target(int(s_o[1].item())):
+                edge_type = int(query.edge_type[edge_id].item())
+                relevant_types.append(edge_type)
+        # now we have all relevant types we rank the nodes having all on top,
+        # then the ones having all but one and so on. within these groups we sort by sum of frequency
+        entities = self.dataset.entity_mapper.number_of_real_entities()
+        total_score = torch.zeros((entities))
+        for rel in relevant_types:
+            score_for_rel = self.frequencies[rel]
+            offsets = entities * (score_for_rel > 0)
+            assert isinstance(offsets, torch.Tensor)
+            total_score += offsets
+            total_score = total_score + score_for_rel
+        # We need to invert the numbers to get the right ordering, but some will have remained zero, so we add one first
+        total_score_shifted = total_score + 1
+        assert isinstance(total_score_shifted, torch.Tensor)
+        return Scores(1 / total_score_shifted)

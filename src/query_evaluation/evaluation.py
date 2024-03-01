@@ -9,24 +9,24 @@ from query_evaluation.custom_typing import LongTensor, FloatTensor, RANK_OPTIMIS
     RANK_TYPES
 from typing import Collection, Mapping, MutableMapping, Optional, cast
 
-from gqs.query_represenation.torch import TorchQuery
+from gqs.query_representation.torch import TorchQuery
 
 import numpy as np
 import pandas as pd
 import torch
 
-from query_evaluation.ranker import Ranking
+from query_evaluation.ranker import Scores
 
 
-class Score:
+class Metrics:
     pass
 
 
 class Evaluator(ABC):
     """ABC for now, but this is likely to become the only implementation."""
 
-    def evaluate(self, query: TorchQuery, ranking: Ranking) -> Score:
-        return Score()
+    def evaluate(self, query: TorchQuery, ranking: Scores) -> Metrics:
+        return Metrics()
 #
 
 
@@ -173,7 +173,7 @@ class ScoreAggregator(ABC):
     """An aggregator for scores."""
 
     @abstractmethod
-    def process_score(self, score: Score) -> None:
+    def process_score(self, score: Metrics) -> None:
         pass
 
     @abstractmethod
@@ -305,7 +305,7 @@ class RankingMetricAggregator(ScoreAggregator):
         self._expected_ranks: list[torch.Tensor] = []
         self._expected_ranks_weights: list[Optional[torch.Tensor]] = []
 
-    def process_score(self, score: Score) -> None:
+    def process_score(self, score: Metrics) -> None:
         raise NotImplementedError("Not yet implemented")
 
     @torch.no_grad()
