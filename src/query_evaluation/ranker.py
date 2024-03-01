@@ -24,8 +24,7 @@ class Ranker(ABC):
 
 def convertRDF_to_ID_graph(rdf_graph: HashVertexGraph[str, str],
                             e2id: EntityMapper, r2id: RelationMapper) -> HashVertexGraph[int, int]:
-
-    print("converting", e2id._entitiy_and_var_mapping )
+    
     converted: HashVertexGraph[int, int] = HashVertexGraph()
 
     for s in rdf_graph.get_vertices():
@@ -37,7 +36,6 @@ def convertRDF_to_ID_graph(rdf_graph: HashVertexGraph[str, str],
             p_id = r2id.lookup(p)
             o_id = e2id.lookup(o)
             converted.add_edge(s_id, p_id, o_id)
-    print("converted")
     return converted
 
 
@@ -56,7 +54,6 @@ class FrequencyRanker(Ranker):
             scores[entity_id] = 1 / entity_in_degree
 
         self.scores = Scores(scores)
-        print("SCORS", scores)
     def rank(self, query: TorchQuery) -> Scores:
         return self.scores
 

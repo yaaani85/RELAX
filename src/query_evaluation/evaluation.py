@@ -339,26 +339,17 @@ class RankingMetricAggregator(ScoreAggregator):
         return result
 
 
+# TODO Actually use this
 class Metrics:
-    
-    # metrics = {}
-
-
-    # def get_metrics( ):
-    pass
+    def __init__(self, metrics: dict[RankingMetricAggregator]) -> None:
+        self.metrics = metrics
 
 class Evaluator():
 
-    def __init__(self):
+    def __init__(self) -> None:
 
         self.ranking_aggregator = RankingMetricAggregator()
 
-    def evaluate(self, targets: LongTensor, ranking: Scores) -> Metrics:
-        self.ranking_aggregator.process_scores_(ranking, targets)    
-
-         
-        print("ranking", self.ranking_aggregator._aggregators)
-         
-        exit()
-             
-#
+    def evaluate(self, targets: LongTensor, ranking: Scores) -> None:
+        self.ranking_aggregator.process_scores_(ranking, targets)
+        # return Metrics(self.ranking_aggregator._aggregators)
