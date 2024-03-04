@@ -2,7 +2,7 @@ from typing import Optional
 from gqs.dataset import Dataset as GQSDataset
 # TODO either make "qet_query_dataset" class method of QEDataset or staticmethod at QQSDataset
 from query_evaluation.graph.load import loadTripleFile_non_robust, loadRDF_ignoring_literals
-from gqs.loader import get_query_datasets
+from gqs.loader import get_query_data_loaders, QueryGraphBatch
 from gqs.sample import Sample
 from query_evaluation.graph.graph import HashVertexGraph
 from gqs.query_representation.torch import TorchQuery
@@ -28,10 +28,9 @@ class QEDataset(GQSDataset):
                 return train_and_validation_graph
 
     @property
-    def test_queries(self, sample: Optional[Sample] = None) -> TorchDataset[TorchQuery]:
+    def test_queries(self, sample: Optional[Sample] = None) -> QueryGraphBatch:
         sample = sample or Sample("*", "*")
-        query_set = get_query_datasets(self, [], [], [sample])
-        queries_all = query_set[0]
-        queries = queries_all["test"]
-        assert isinstance(queries, TorchDataset)
-        return queries
+        query_set, _ = get_query_data_loaders(self, [], [], [sample])
+        test_queries = query_set["test"]
+        print("type", test_queries)
+        return test_queries

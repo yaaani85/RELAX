@@ -7,24 +7,27 @@ from query_evaluation.graph.graph import HashVertexGraph
 
 from gqs.mapping import RelationMapper, EntityMapper
 
-# #TODO merge with Frequency branch: Frequency --> Ranker
+# TODO Ive removed this class does not do anything, might be needed for multiple rankers.
+# class Scores:
 
+#     def __init__():
+#         scores = defaultdict()
 
-class Scores:
-    def __init__(self, scores: torch.Tensor) -> None:
-        self.scores = scores
+#     def add(self, scores: torch.Tensor, scores_key: str) -> None:
+
+#         self.scores[scores_key] = scores
 
 
 class Ranker(ABC):
 
     @abstractmethod
-    def rank(self, query: TorchQuery) -> Scores:
+    def rank(self, query: TorchQuery) -> torch.Tensor:
         pass
 
 
 def convertRDF_to_ID_graph(rdf_graph: HashVertexGraph[str, str],
                             e2id: EntityMapper, r2id: RelationMapper) -> HashVertexGraph[int, int]:
-    
+
     converted: HashVertexGraph[int, int] = HashVertexGraph()
 
     for s in rdf_graph.get_vertices():
@@ -49,13 +52,14 @@ class FrequencyRanker(Ranker):
             for _, o in graph.iterate_outgoing_edges_label_and_target(s):
                 in_degrees.update([o])
 
-        scores = torch.zeros((dataset.entity_mapper.number_of_real_entities()))
+        self._frequencies = torch.zeros((dataset.entity_mapper.number_of_real_entities()))
         for entity_id, entity_in_degree in in_degrees.items():
-            scores[entity_id] = 1 / entity_in_degree
+            self._frequencies[entity_id] = 1 / entity_in_degree
 
-        self.scores = Scores(scores)
-    def rank(self, query: TorchQuery) -> Scores:
-        return self.scores
+        self._frequencies 
+
+    def rank(self, query: TorchQuery) -> torch.Tensor:
+        return self._frequencies
 
 
 class TypedFrequencyRanker(Ranker):
@@ -77,7 +81,7 @@ class TypedFrequencyRanker(Ranker):
                 frequency[entity_id] = entity_in_degree
             self.frequencies[p] = frequency
 
-    def rank(self, query: TorchQuery) -> Scores:
+    def rank(self, query: TorchQuery) -> torch.Tensor:
 
         relevant_types: list[int] = []
         for edge_id, s_o in enumerate(query.edge_index):
@@ -97,4 +101,4 @@ class TypedFrequencyRanker(Ranker):
         # We need to invert the numbers to get the right ordering, but some will have remained zero, so we add one first
         total_score_shifted = total_score + 1
         assert isinstance(total_score_shifted, torch.Tensor)
-        return Scores(1 / total_score_shifted)
+        return 1 / total_score_shifted

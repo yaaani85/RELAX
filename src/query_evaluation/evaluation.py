@@ -16,9 +16,6 @@ import numpy as np
 import pandas as pd
 import torch
 
-from query_evaluation.ranker import Scores
-
-
 
 __all__ = [
     "RankingMetricAggregator",
@@ -295,9 +292,6 @@ class RankingMetricAggregator(ScoreAggregator):
         self._expected_ranks: list[torch.Tensor] = []
         self._expected_ranks_weights: list[Optional[torch.Tensor]] = []
 
-    # def process_score(self, score: Metrics) -> None:
-        
-    #     raise NotImplementedError("Not yet implemented")
 
     @torch.no_grad()
     def process_scores_(
@@ -339,17 +333,40 @@ class RankingMetricAggregator(ScoreAggregator):
         return result
 
 
-# TODO Actually use this
 class Metrics:
     def __init__(self, metrics: dict[RankingMetricAggregator]) -> None:
         self.metrics = metrics
 
-class Evaluator():
+    @property
+    def mean_reciprocal_rank(self):
+        return self.metrics.mean_reciprocal_rank
 
-    def __init__(self) -> None:
+    @property 
+    def hits_at_1(self):
+        return self.metrics.hits_at_1
 
-        self.ranking_aggregator = RankingMetricAggregator()
+    @property 
+    def hits_at_5(self):
+        return self.metrics.hits_at_5
 
-    def evaluate(self, targets: LongTensor, ranking: Scores) -> None:
-        self.ranking_aggregator.process_scores_(ranking, targets)
-        # return Metrics(self.ranking_aggregator._aggregators)
+    @property 
+    def hits_at_10(self):
+        return self.metrics.hits_at_10
+
+
+    def print_results(self) -> None:
+        '''@ruud needs doc'''
+        print_dict = {"optimistic":{},"realistic":{},"pessimistic":{}}
+        max_length = 0
+        for key, value in self.metrics.items():
+            experiment_name, metric = key.split(".")
+            print_dict[experiment_name][metric] = value
+            max_length = max(max_length, len(metric))
+        
+        for experiment_name, experiment_set in print_dict.items():
+            print(experiment_name + ":")
+            for metric, value in experiment_set.items():
+                padding = " " * (max_length - len(metric))
+                print(f"\t{metric}{padding} = {value}")
+
+
