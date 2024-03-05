@@ -1,11 +1,9 @@
 """Type aliases."""
 import torch
 from typing import Literal, Tuple, Mapping, cast
-
 # Placeholder for subclasses of torch.Tensor until the torch methods have correct return type annotations
 FloatTensor = torch.Tensor
 LongTensor = torch.Tensor
-
 #: the rank types
 RankType = Literal["optimistic", "realistic", "pessimistic"]
 RANK_OPTIMISTIC: RankType = "optimistic"

@@ -5,6 +5,7 @@ import torch
 from query_evaluation.dataset import QEDataset
 from query_evaluation.graph.graph import HashVertexGraph
 
+from gqs.loader import QueryGraphBatch
 from gqs.mapping import RelationMapper, EntityMapper
 
 # TODO Ive removed this class does not do anything, might be needed for multiple rankers.
@@ -58,8 +59,10 @@ class FrequencyRanker(Ranker):
 
         self._frequencies 
 
-    def rank(self, query: TorchQuery) -> torch.Tensor:
-        return self._frequencies
+    def rank(self, query_batch: QueryGraphBatch) -> torch.Tensor:
+        # todo comment on what happens here.  
+        
+        return self._frequencies.repeat(len(query_batch.query_diameter), 1)  
 
 
 class TypedFrequencyRanker(Ranker):
@@ -81,7 +84,7 @@ class TypedFrequencyRanker(Ranker):
                 frequency[entity_id] = entity_in_degree
             self.frequencies[p] = frequency
 
-    def rank(self, query: TorchQuery) -> torch.Tensor:
+    def rank(self, query_batch: QueryGraphBatch) -> torch.Tensor:
 
         relevant_types: list[int] = []
         for edge_id, s_o in enumerate(query.edge_index):
