@@ -60,14 +60,14 @@ class FrequencyRanker(Ranker):
         self._frequencies 
 
     def rank(self, query_batch: QueryGraphBatch) -> torch.Tensor:
-        # todo comment on what happens here.  
-        
+        # Frequency does not depend on the query, we simply take the batch_size and repeat the frequencies  
         return self._frequencies.repeat(len(query_batch.query_diameter), 1)  
 
 
 class TypedFrequencyRanker(Ranker):
     def __init__(self, dataset: QEDataset) -> None:
         self.dataset = dataset
+        self.num_entities = dataset.entity_mapper.number_of_real_entities()
         RDF_graph: HashVertexGraph[str, str] = dataset.train_and_validation_graph
         graph: HashVertexGraph[int, int] = convertRDF_to_ID_graph(RDF_graph, dataset.entity_mapper, dataset.relation_mapper)
 
@@ -79,29 +79,38 @@ class TypedFrequencyRanker(Ranker):
 
         self.frequencies: dict[int, torch.Tensor] = dict()
         for p, in_degrees in in_degrees_per_type.items():
-            frequency = torch.zeros((dataset.entity_mapper.number_of_real_entities()))
+            frequency = torch.zeros((self.num_entities))
             for entity_id, entity_in_degree in in_degrees.items():
                 frequency[entity_id] = entity_in_degree
             self.frequencies[p] = frequency
 
     def rank(self, query_batch: QueryGraphBatch) -> torch.Tensor:
-
+        # TODO test  this one almost finished. 
+        scores = torch.empty(len(query_batch.query_diameter), self.num_entities)
         relevant_types: list[int] = []
-        for edge_id, s_o in enumerate(query.edge_index):
-            if self.dataset.entity_mapper.is_entity_target(int(s_o[1].item())):
-                edge_type = int(query.edge_type[edge_id].item())
-                relevant_types.append(edge_type)
-        # now we have all relevant types we rank the nodes having all on top,
-        # then the ones having all but one and so on. within these groups we sort by sum of frequency
-        entities = self.dataset.entity_mapper.number_of_real_entities()
-        total_score = torch.zeros((entities))
-        for rel in relevant_types:
-            score_for_rel = self.frequencies[rel]
-            offsets = entities * (score_for_rel > 0)
-            assert isinstance(offsets, torch.Tensor)
-            total_score += offsets
-            total_score = total_score + score_for_rel
-        # We need to invert the numbers to get the right ordering, but some will have remained zero, so we add one first
-        total_score_shifted = total_score + 1
-        assert isinstance(total_score_shifted, torch.Tensor)
-        return 1 / total_score_shifted
+        offset = 0
+        for query_id, diameter in enumerate(query_batch.query_diameter):
+            
+            for edge_id, s_o in enumerate(query_batch.edge_index[offset:offset+2]):
+                if self.dataset.entity_mapper.is_entity_target(int(s_o[1].item())):
+                    edge_type = int(query_batch.edge_type[edge_id].item())
+                    relevant_types.append(edge_type)
+                
+            # now we have all relevant types we rank the nodes having all on top,
+            # then the ones having all but one and so on. within these groups we sort by sum of frequency
+            entities = self.dataset.entity_mapper.number_of_real_entities()
+            total_score = torch.zeros((entities))
+            for rel in relevant_types:
+                score_for_rel = self.frequencies[rel]
+                offsets = entities * (score_for_rel > 0)
+                assert isinstance(offsets, torch.Tensor)
+                total_score += offsets
+                total_score = total_score + score_for_rel
+            # We need to invert the numbers to get the right ordering, but some will have remained zero, so we add one first
+            total_score_shifted = total_score + 1
+            
+            offset += diameter
+            
+            scores[query_id] = 1 / total_score_shifted
+
+            return 1 / total_score_shifted
