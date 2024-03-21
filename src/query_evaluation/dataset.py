@@ -27,9 +27,9 @@ class QEDataset(GQSDataset):
                 train_and_validation_graph: HashVertexGraph[str, str] = loadRDF_ignoring_literals([train, valid])
                 return train_and_validation_graph
 
-    @property
+    # @property
     def test_queries(self, sample: Optional[Sample] = None) -> QueryGraphBatch:
-        sample = sample or Sample("*", "*")
+        sample = sample or Sample("**", "*")
         query_set, _ = get_query_data_loaders(self, [], [], [sample])
         test_queries = query_set["test"]
         print("type", test_queries)

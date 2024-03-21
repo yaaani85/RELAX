@@ -10,7 +10,7 @@ def loadRDF_ignoring_literals(inputs: Iterable[TextIO]) -> HashVertexGraph[str, 
     result: HashVertexGraph[str, str] = HashVertexGraph()
     for input in inputs:
         g = RDFGraph()
-        g.parse(input)
+        g.parse(input, publicID="")
 
         logging.info("parsing done")
         for triple in g:
@@ -19,8 +19,10 @@ def loadRDF_ignoring_literals(inputs: Iterable[TextIO]) -> HashVertexGraph[str, 
                 logging.info(f"ignoring {triple}")
                 continue
             # We do not really care about the urls, or blank node difference
+
             s, p, o = str(rdf_s), str(rdf_p), str(rdf_o)
-            s, p, o = s.strip("<>"), p.strip("<>"), o.strip("<>")
+            #TODO nicer way to remove prefix, feels a bit hacky
+            s, p, o = s.removeprefix("file://"), p.removeprefix("file:///home/yaaani85/Documents/Phd/code/query_evaluation/datasets/fb/splits/"), o.removeprefix("file://")
             if not result.has_vertex(s):
                 result.add_vertex(s)
             if not result.has_vertex(o):

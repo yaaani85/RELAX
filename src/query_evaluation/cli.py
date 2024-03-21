@@ -1,8 +1,9 @@
 import click
+
 from query_evaluation.pipeline import execute_pipeline
 
 from query_evaluation.dataset import QEDataset
-
+from pathlib import Path
 
 option_dataset = click.option(
     "--dataset",
@@ -24,7 +25,5 @@ def evaluate(dataset: str) -> None:
     """Evaluate a query answering dataset"""
 
     qe_dataset : QEDataset = QEDataset(dataset)
-
-    
 
     execute_pipeline(qe_dataset)

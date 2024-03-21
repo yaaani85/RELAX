@@ -126,6 +126,7 @@ def score_to_rank_multi_target(
         case macro is selected.
     """
     # scores: (batch_size, num_entities)
+    # Scores: (batch_size, num_entities, num_rankers)
     # targets: (2, nnz)
     batch_id, entity_id = targets
     # get positive scores: shape: (nnz,)

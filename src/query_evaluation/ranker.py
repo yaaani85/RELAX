@@ -30,6 +30,7 @@ def convertRDF_to_ID_graph(rdf_graph: HashVertexGraph[str, str],
                             e2id: EntityMapper, r2id: RelationMapper) -> HashVertexGraph[int, int]:
 
     converted: HashVertexGraph[int, int] = HashVertexGraph()
+    print("CONVERTRDF")
 
     for s in rdf_graph.get_vertices():
         converted.add_vertex(e2id.lookup(s))
