@@ -40,7 +40,7 @@ def convertRDF_to_ID_graph(rdf_graph: HashVertexGraph[str, str],
             s_id = e2id.lookup(s)
             p_id = r2id.lookup(p)
             o_id = e2id.lookup(o)
-            converted.add_edge(s_id, p_id, o_id)
+            converted.add_edge(s_id, o_id, p_id)
     return converted
 
 
@@ -48,17 +48,21 @@ class FrequencyRanker(Ranker):
     def __init__(self, dataset: QEDataset) -> None:
         RDF_graph: HashVertexGraph[str, str] = dataset.train_and_validation_graph
         graph: HashVertexGraph[int, int] = convertRDF_to_ID_graph(RDF_graph, dataset.entity_mapper, dataset.relation_mapper)
-
-        in_degrees: Counter[int] = Counter()
+        i = 0
+        frequencies = torch.ones((dataset.entity_mapper.number_of_real_entities()))
+        # in_degrees: Counter[int] = Counter()
         for s in graph.get_vertices():
             for _, o in graph.iterate_outgoing_edges_label_and_target(s):
-                in_degrees.update([o])
+                # in_degrees.update([o])
 
-        self._frequencies = torch.zeros((dataset.entity_mapper.number_of_real_entities()))
-        for entity_id, entity_in_degree in in_degrees.items():
-            self._frequencies[entity_id] = 1 / entity_in_degree
+                frequencies[o] += 1
+        
+        
 
-        self._frequencies 
+        print("sorted", len(frequencies.nonzero()))
+    
+        #one padding for division by zero
+        self._frequencies = 1 / frequencies  
 
     def rank(self, query_batch: QueryGraphBatch) -> torch.Tensor:
         # Frequency does not depend on the query, we simply take the batch_size and repeat the frequencies  

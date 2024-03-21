@@ -24,7 +24,6 @@ def execute_pipeline(dataset: QEDataset) -> None:
         assert isinstance(query_batch, QueryGraphBatch)
 
         scores: torch.Tensor = frequency_ranker.rank(query_batch)
-
         # TODO Right now only hard targets, should be a variable.  
         targets = query_batch.hard_targets
 
