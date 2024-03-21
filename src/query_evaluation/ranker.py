@@ -27,7 +27,7 @@ class Ranker(ABC):
 
 
 def convertRDF_to_ID_graph(rdf_graph: HashVertexGraph[str, str],
-                            e2id: EntityMapper, r2id: RelationMapper) -> HashVertexGraph[int, int]:
+                           e2id: EntityMapper, r2id: RelationMapper) -> HashVertexGraph[int, int]:
 
     converted: HashVertexGraph[int, int] = HashVertexGraph()
     print("CONVERTRDF")
@@ -48,25 +48,19 @@ class FrequencyRanker(Ranker):
     def __init__(self, dataset: QEDataset) -> None:
         RDF_graph: HashVertexGraph[str, str] = dataset.train_and_validation_graph
         graph: HashVertexGraph[int, int] = convertRDF_to_ID_graph(RDF_graph, dataset.entity_mapper, dataset.relation_mapper)
-        i = 0
+
         frequencies = torch.ones((dataset.entity_mapper.number_of_real_entities()))
         # in_degrees: Counter[int] = Counter()
         for s in graph.get_vertices():
             for _, o in graph.iterate_outgoing_edges_label_and_target(s):
                 # in_degrees.update([o])
-
                 frequencies[o] += 1
-        
-        
 
-        print("sorted", len(frequencies.nonzero()))
-    
-        #one padding for division by zero
-        self._frequencies = 1 / frequencies  
+        self._frequencies = 1 / frequencies
 
     def rank(self, query_batch: QueryGraphBatch) -> torch.Tensor:
-        # Frequency does not depend on the query, we simply take the batch_size and repeat the frequencies  
-        return self._frequencies.repeat(len(query_batch.query_diameter), 1)  
+        # Frequency does not depend on the query, we simply take the batch_size and repeat the frequencies
+        return self._frequencies.repeat(len(query_batch.query_diameter), 1)
 
 
 class TypedFrequencyRanker(Ranker):
@@ -90,17 +84,17 @@ class TypedFrequencyRanker(Ranker):
             self.frequencies[p] = frequency
 
     def rank(self, query_batch: QueryGraphBatch) -> torch.Tensor:
-        # TODO test  this one almost finished. 
+        # TODO test  this one almost finished.
         scores = torch.empty(len(query_batch.query_diameter), self.num_entities)
         relevant_types: list[int] = []
         offset = 0
         for query_id, diameter in enumerate(query_batch.query_diameter):
-            
-            for edge_id, s_o in enumerate(query_batch.edge_index[offset:offset+2]):
+
+            for edge_id, s_o in enumerate(query_batch.edge_index[offset:offset + 2]):
                 if self.dataset.entity_mapper.is_entity_target(int(s_o[1].item())):
                     edge_type = int(query_batch.edge_type[edge_id].item())
                     relevant_types.append(edge_type)
-                
+
             # now we have all relevant types we rank the nodes having all on top,
             # then the ones having all but one and so on. within these groups we sort by sum of frequency
             entities = self.dataset.entity_mapper.number_of_real_entities()
@@ -113,9 +107,9 @@ class TypedFrequencyRanker(Ranker):
                 total_score = total_score + score_for_rel
             # We need to invert the numbers to get the right ordering, but some will have remained zero, so we add one first
             total_score_shifted = total_score + 1
-            
+
             offset += diameter
-            
+
             scores[query_id] = 1 / total_score_shifted
 
             return 1 / total_score_shifted

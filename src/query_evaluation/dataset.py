@@ -24,7 +24,7 @@ class QEDataset(GQSDataset):
     def train_and_validation_graph(self) -> HashVertexGraph[str, str]:
         with open(self.train_split_location()) as train:
             with open(self.validation_split_location()) as valid:
-                train_and_validation_graph: HashVertexGraph[str, str] = loadRDF_ignoring_literals([train, valid])
+                train_and_validation_graph: HashVertexGraph[str, str] = loadTripleFile_non_robust([train, valid])
                 return train_and_validation_graph
 
     # @property
