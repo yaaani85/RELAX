@@ -74,6 +74,8 @@ class TypedFrequencyRanker(Ranker):
 
         for s in graph.get_vertices():
             for p, o in graph.iterate_outgoing_edges_label_and_target(s):
+                if not p in in_degrees_per_type.keys():
+                    in_degrees_per_type[p] = Counter()
                 in_degrees_per_type[p].update([o])
 
         self.frequencies: dict[int, torch.Tensor] = dict()
@@ -89,8 +91,9 @@ class TypedFrequencyRanker(Ranker):
         relevant_types: list[int] = []
         offset = 0
         for query_id, diameter in enumerate(query_batch.query_diameter):
-
-            for edge_id, s_o in enumerate(query_batch.edge_index[offset:offset + 2]):
+            # in the other branch, this was fixed to:
+            # for edge_id, s_o in enumerate(query_batch.edge_index[offset:offset + 2]):
+            for edge_id, s_o in enumerate(query_batch.edge_index[offset:offset+diameter]):
                 if self.dataset.entity_mapper.is_entity_target(int(s_o[1].item())):
                     edge_type = int(query_batch.edge_type[edge_id].item())
                     relevant_types.append(edge_type)
@@ -111,5 +114,4 @@ class TypedFrequencyRanker(Ranker):
             offset += diameter
 
             scores[query_id] = 1 / total_score_shifted
-
-            return 1 / total_score_shifted
+        return scores
