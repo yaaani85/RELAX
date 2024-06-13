@@ -1,6 +1,5 @@
 from abc import ABC, abstractmethod
 from collections import Counter, defaultdict
-from gqs.query_representation.torch import TorchQuery
 import torch
 from query_evaluation.dataset import QEDataset
 from query_evaluation.graph.graph import HashVertexGraph
@@ -22,7 +21,7 @@ from gqs.mapping import RelationMapper, EntityMapper
 class Ranker(ABC):
 
     @abstractmethod
-    def rank(self, query: TorchQuery) -> torch.Tensor:
+    def rank(self, query_batch: QueryGraphBatch) -> torch.Tensor:
         pass
 
 
@@ -74,7 +73,7 @@ class TypedFrequencyRanker(Ranker):
 
         for s in graph.get_vertices():
             for p, o in graph.iterate_outgoing_edges_label_and_target(s):
-                if not p in in_degrees_per_type.keys():
+                if p not in in_degrees_per_type.keys():
                     in_degrees_per_type[p] = Counter()
                 in_degrees_per_type[p].update([o])
 
@@ -93,7 +92,7 @@ class TypedFrequencyRanker(Ranker):
         for query_id, diameter in enumerate(query_batch.query_diameter):
             # in the other branch, this was fixed to:
             # for edge_id, s_o in enumerate(query_batch.edge_index[offset:offset + 2]):
-            for edge_id, s_o in enumerate(query_batch.edge_index[offset:offset+diameter]):
+            for edge_id, s_o in enumerate(query_batch.edge_index[offset:offset + diameter]):
                 if self.dataset.entity_mapper.is_entity_target(int(s_o[1].item())):
                     edge_type = int(query_batch.edge_type[edge_id].item())
                     relevant_types.append(edge_type)

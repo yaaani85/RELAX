@@ -1,13 +1,13 @@
 import math
 
 average = "macro"
-targets_list = [{3}, {3}, {4,6}, {8}]
-proto_ranking = [{2,5,7}, {0}, {4}, {1,3,6,8,9}]
-results = {"o": {0:{}, 1:{}, 2:{}, 3:{}}, "r": {0:{}, 1:{}, 2:{}, 3:{}}, "p": {0:{}, 1:{}, 2:{}, 3:{}}}
+targets_list: list[set[int]] = [{3}, {3}, {4, 6}, {8}]
+proto_ranking: list[set[int]] = [{2, 5, 7}, {0}, {4}, {1, 3, 6, 8, 9}]
+results: dict[str, dict[int, dict[str, float]]] = {"o": {0: {}, 1: {}, 2: {}, 3: {}}, "r": {0: {}, 1: {}, 2: {}, 3: {}}, "p": {0: {}, 1: {}, 2: {}, 3: {}}}
 
 for belief in ["o", "r", "p"]:
     for query, targets in enumerate(targets_list):
-        ranking = []
+        ranking: list[int] = []
         for group in proto_ranking:
             top = group.intersection(targets)
             bottom = group - top
@@ -15,14 +15,14 @@ for belief in ["o", "r", "p"]:
                 ranking += list(top)
                 ranking += list(bottom)
             elif belief == "r":  # This is naive, but works in this simple case where len(bottom) is even for all groups containing targets
-                split_index = math.floor(len(list(bottom))/2)
+                split_index = math.floor(len(list(bottom)) / 2)
                 ranking += list(bottom)[:split_index]
                 ranking += list(top)
                 ranking += list(bottom)[split_index:]
             elif belief == "p":
                 ranking += list(bottom)
                 ranking += list(top)
-        ranks = []
+        ranks: list[int] = []
         rank = 1
         hits_at1 = 0
         hits_at3 = 0
@@ -42,24 +42,24 @@ for belief in ["o", "r", "p"]:
             else:
                 rank += 1
         count = len(ranks)
-        results[belief][query]["mean rank"] = sum(ranks)/count
-        reciprocal_ranks = [1/rank for rank in ranks]
-        results[belief][query]["MRR"] = sum(reciprocal_ranks)/count
-        results[belief][query]["hits_at1"] = hits_at1/count
-        results[belief][query]["hits_at3"] = hits_at3/count
-        results[belief][query]["hits_at5"] = hits_at5/count
-        results[belief][query]["hits_at10"] = hits_at10/count
+        results[belief][query]["mean rank"] = sum(ranks) / count
+        reciprocal_ranks = [1 / rank for rank in ranks]
+        results[belief][query]["MRR"] = sum(reciprocal_ranks) / count
+        results[belief][query]["hits_at1"] = hits_at1 / count
+        results[belief][query]["hits_at3"] = hits_at3 / count
+        results[belief][query]["hits_at5"] = hits_at5 / count
+        results[belief][query]["hits_at10"] = hits_at10 / count
 
 for belief, queries in results.items():
     print(belief)
-    means = {"num": 0, "mean rank":  .0, "MRR": .0, "hits_at1": .0, "hits_at3": .0, "hits_at5": .0, "hits_at10": .0}
+    means = {"num": 0, "mean rank": .0, "MRR": .0, "hits_at1": .0, "hits_at3": .0, "hits_at5": .0, "hits_at10": .0}
     normalizer = .0
     for query, stats in queries.items():
         for key in results[belief][query].keys():
             if average == "macro":
                 means[key] += results[belief][query][key]
             elif average == "micro":
-                means[key] += results[belief][query][key]*len(targets_list[query])
+                means[key] += results[belief][query][key] * len(targets_list[query])
         if average == "macro":
             normalizer += 1
         elif average == "micro":
@@ -67,5 +67,5 @@ for belief, queries in results.items():
     means["num"] = normalizer**2  # Square to counteract the subsequent division
 
     for key, val in means.items():
-        means[key] = val/normalizer
+        means[key] = val / normalizer
         print(key, means[key])

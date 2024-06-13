@@ -1,12 +1,10 @@
 from typing import Optional
 from gqs.dataset import Dataset as GQSDataset
 # TODO either make "qet_query_dataset" class method of QEDataset or staticmethod at QQSDataset
-from query_evaluation.graph.load import loadTripleFile_non_robust, loadRDF_ignoring_literals
+from query_evaluation.graph.load import loadTripleFile_non_robust
 from gqs.loader import get_query_data_loaders, QueryGraphBatch
 from gqs.sample import Sample
 from query_evaluation.graph.graph import HashVertexGraph
-from gqs.query_representation.torch import TorchQuery
-from torch.utils.data import Dataset as TorchDataset
 
 __ALL__ = ["QEDataset"]
 

@@ -9,7 +9,6 @@
       because it is up to any system to create them the way they want, potentially using the gqs framework.
 """
 
-
 import logging
 import pickle
 import pathlib

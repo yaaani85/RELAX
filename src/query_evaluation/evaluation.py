@@ -9,8 +9,6 @@ from query_evaluation.custom_typing import LongTensor, FloatTensor, RANK_OPTIMIS
     RANK_TYPES
 from typing import Collection, Mapping, MutableMapping, Optional, cast
 
-from gqs.loader import QueryGraphBatch
-from gqs.query_representation.torch import TorchQuery
 
 import numpy as np
 import pandas as pd
@@ -293,7 +291,6 @@ class RankingMetricAggregator(ScoreAggregator):
         self._expected_ranks: list[torch.Tensor] = []
         self._expected_ranks_weights: list[Optional[torch.Tensor]] = []
 
-
     @torch.no_grad()
     def process_scores_(
             self,
@@ -342,32 +339,29 @@ class Metrics:
     def mean_reciprocal_rank(self):
         return self.metrics.mean_reciprocal_rank
 
-    @property 
+    @property
     def hits_at_1(self):
         return self.metrics.hits_at_1
 
-    @property 
+    @property
     def hits_at_5(self):
         return self.metrics.hits_at_5
 
-    @property 
+    @property
     def hits_at_10(self):
         return self.metrics.hits_at_10
 
-
     def print_results(self) -> None:
         '''@ruud needs doc'''
-        print_dict = {"optimistic":{},"realistic":{},"pessimistic":{}}
+        print_dict = {"optimistic": {}, "realistic": {}, "pessimistic": {}}
         max_length = 0
         for key, value in self.metrics.items():
             experiment_name, metric = key.split(".")
             print_dict[experiment_name][metric] = value
             max_length = max(max_length, len(metric))
-        
+
         for experiment_name, experiment_set in print_dict.items():
             print(experiment_name + ":")
             for metric, value in experiment_set.items():
                 padding = " " * (max_length - len(metric))
                 print(f"\t{metric}{padding} = {value}")
-
-
