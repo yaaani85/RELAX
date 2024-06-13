@@ -70,8 +70,8 @@ class _Ranks:
 
     def __post_init__(self) -> None:
         """Error checking."""
-        assert (self.optimistic > 0).all()
-        assert (self.pessimistic > 0).all()
+        assert (self.optimistic > 0).all()  # type:ignore[attr-defined]
+        assert (self.pessimistic > 0).all()  # type:ignore[attr-defined]
 
 
 def compute_ranks_from_scores(

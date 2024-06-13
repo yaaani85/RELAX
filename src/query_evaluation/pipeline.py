@@ -55,7 +55,9 @@ def execute_pipeline(dataset: QEDataset) -> None:
         metric_aggregator.average = "micro"
 
         metric_aggregator.process_scores_(
-            scores, hard_targets=query_batch.hard_targets, easy_targets=query_batch.easy_targets)
+            scores=scores,
+            hard_targets=query_batch.hard_targets,
+            easy_targets=query_batch.easy_targets)
 
     # ######### TEST CODE ##########
     targets_list = index_target_to_sets(indices, targets_only)
