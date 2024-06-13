@@ -54,12 +54,14 @@ def execute_pipeline(dataset: QEDataset) -> None:
 
         metric_aggregator.average = "micro"
 
-        metric_aggregator.process_scores_(scores, targets)
+        metric_aggregator.process_scores_(
+            scores, hard_targets=query_batch.hard_targets, easy_targets=query_batch.easy_targets)
 
     # ######### TEST CODE ##########
     targets_list = index_target_to_sets(indices, targets_only)
     sorted_scores, sorted_indices = the_one_score.sort()
-    ranking = scores_index_to_sets(sorted_scores.tolist(), sorted_indices.tolist())
+    ranking = scores_index_to_sets(
+        sorted_scores.tolist(), sorted_indices.tolist())
 
     average = "macro"
     print("MACRO TEST START")
@@ -71,8 +73,7 @@ def execute_pipeline(dataset: QEDataset) -> None:
     make_metrics_test(average, targets_list, ranking)
     print("MICRO TEST END")
     ###############################
-    ranking_aggregator_results: Mapping[str, float] = metric_aggregator.finalize()
-    metrics: Metrics = Metrics(ranking_aggregator_results)
+    metrics: Metrics = metric_aggregator.finalize()
     # TODO Add print to file - print options here
     metrics.print_results()
 

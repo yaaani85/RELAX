@@ -49,7 +49,8 @@ def test_score_to_rank_infinity() -> None:
     batch_size = 2
     num_entities = 7
     num_positives = 5
-    scores = torch.full(size=(batch_size, num_entities), fill_value=float("inf"))
+    scores = torch.full(size=(batch_size, num_entities),
+                        fill_value=float("inf"))
     targets = torch.stack([
         torch.randint(high=batch_size, size=(num_positives,)),
         torch.randint(high=num_entities, size=(num_positives,)),
@@ -59,7 +60,8 @@ def test_score_to_rank_infinity() -> None:
         targets=targets,
         average=MACRO_AVERAGE,
     )
-    _verify_ranks(ranks_, average=MACRO_AVERAGE, num_entities=num_entities, num_positives=num_positives)
+    _verify_ranks(ranks_, average=MACRO_AVERAGE,
+                  num_entities=num_entities, num_positives=num_positives)
 
 
 def test_score_to_rank_multi_target_manual() -> None:
@@ -78,7 +80,8 @@ def test_score_to_rank_multi_target_manual() -> None:
         average=MICRO_AVERAGE,
     )
     assert micro_ranks_.expected_rank is not None
-    assert torch.allclose(micro_ranks_.expected_rank, expected_expected_rank_micro)
+    assert torch.allclose(micro_ranks_.expected_rank,
+                          expected_expected_rank_micro)
     assert micro_ranks_.weight is None
 
     # Macro
@@ -89,7 +92,8 @@ def test_score_to_rank_multi_target_manual() -> None:
         average=MACRO_AVERAGE,
     )
     assert macro_ranks_.expected_rank is not None
-    assert torch.allclose(macro_ranks_.expected_rank, expected_expected_rank_macro)
+    assert torch.allclose(macro_ranks_.expected_rank,
+                          expected_expected_rank_macro)
     expected_weight = torch.as_tensor(data=[0.5, 0.5, 1.0])
     assert macro_ranks_.weight is not None
     assert torch.allclose(macro_ranks_.weight, expected_weight)
@@ -98,7 +102,8 @@ def test_score_to_rank_multi_target_manual() -> None:
 def _test_evaluator(average: str) -> None:
     # reproducible testing
     generator = torch.manual_seed(seed=42)
-    device = torch.device("cuda") if torch.cuda.is_available() else torch.device("cpu")
+    device = torch.device(
+        "cuda") if torch.cuda.is_available() else torch.device("cpu")
     evaluator = RankingMetricAggregator(average=average)
     batch_size = 2
     num_entities = 5
@@ -106,10 +111,13 @@ def _test_evaluator(average: str) -> None:
     nnz = 4
     num_non_empty_queries = 0
     for _ in range(num_batches):
-        scores = torch.rand(batch_size, num_entities, device=device, generator=generator)
+        scores = torch.rand(batch_size, num_entities,
+                            device=device, generator=generator)
         targets = torch.stack([
-            torch.randint(high=batch_size, size=(nnz,), device=device, generator=generator),
-            torch.randint(high=num_entities, size=(nnz,), device=device, generator=generator),
+            torch.randint(high=batch_size, size=(nnz,),
+                          device=device, generator=generator),
+            torch.randint(high=num_entities, size=(nnz,),
+                          device=device, generator=generator),
         ], dim=0)
         num_non_empty_queries += targets[0].unique().shape[0]
         evaluator.process_scores_(
