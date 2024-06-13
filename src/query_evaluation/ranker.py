@@ -1,5 +1,6 @@
 from abc import ABC, abstractmethod
 from collections import Counter, defaultdict
+from enum import Enum
 import torch
 from query_evaluation.dataset import QEDataset
 from query_evaluation.graph.graph import HashVertexGraph
@@ -23,6 +24,28 @@ class Ranker(ABC):
     @abstractmethod
     def rank(self, query_batch: QueryGraphBatch) -> torch.Tensor:
         pass
+
+
+# RankType = Literal["optimistic", "realistic", "pessimistic"]
+# RANK_OPTIMISTIC: RankType = "optimistic"
+# RANK_REALISTIC: RankType = "realistic"
+# RANK_PESSIMISTIC: RankType = "pessimistic"
+
+
+class RankType(Enum):
+    RANK_OPTIMISTIC = ("optimistic")
+    RANK_PESSIMISTIC = ("pessimistic")
+    RANK_REALISTIC = ("realistic")
+
+    def __init__(self, string_rep: str) -> None:
+        super().__init__()
+        self.string_rep = string_rep
+
+    def __str__(self) -> str:
+        return self.string_rep
+
+
+# RANK_TYPES = (Rank.RANK_OPTIMISTIC, Rank.RANK_PESSIMISTIC, Rank.RANK_REALISTIC)
 
 
 def convertRDF_to_ID_graph(rdf_graph: HashVertexGraph[str, str],
