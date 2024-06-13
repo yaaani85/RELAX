@@ -51,7 +51,7 @@ class _Ranks:
     def __post_init__(self) -> None:
         """Error checking."""
         assert (self.optimistic > 0).all()  # type:ignore[attr-defined]
-        assert (self.pessimistic > 0).all()  # type:ignore[attr-defin/home/yaaani85/.local/lib/python3.10/site-packages/torch/utils/data/dataloader.pyed]
+        assert (self.pessimistic > 0).all()  # type:ignore[attr-defined]
 
 
 def compute_ranks_from_scores(

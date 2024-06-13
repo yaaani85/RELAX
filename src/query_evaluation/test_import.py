@@ -29,7 +29,7 @@ def KGReasoning_to_zero_qual_queries_dataset(import_source: pathlib.Path, datase
     _convert_queries(import_source, dataset)
 
 
-def _convert_mapper(id2X_file: pathlib.Path, target_file: pathlib.Path):
+def _convert_mapper(id2X_file: pathlib.Path, target_file: pathlib.Path) -> None:
     with open(id2X_file, "rb") as f:
         mapping = pickle.load(f)
     # sanity checks

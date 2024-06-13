@@ -1,5 +1,6 @@
 from typing import Optional
 from gqs.dataset import Dataset as GQSDataset
+from torch.utils.data.dataloader import DataLoader
 # TODO either make "qet_query_dataset" class method of QEDataset or staticmethod at QQSDataset
 from query_evaluation.graph.load import loadTripleFile_non_robust
 from gqs.loader import get_query_data_loaders, QueryGraphBatch
@@ -26,9 +27,9 @@ class QEDataset(GQSDataset):
                 return train_and_validation_graph
 
     # @property
-    def test_queries(self, sample: Optional[Sample] = None) -> QueryGraphBatch:
+    def test_queries(self, sample: Optional[Sample] = None) -> DataLoader[QueryGraphBatch]:
         sample = sample or Sample("**", "*")
         query_set, _ = get_query_data_loaders(self, [], [], [sample])
-        test_queries = query_set["test"]
+        test_queries: DataLoader[QueryGraphBatch] = query_set["test"]
         print("type", test_queries)
         return test_queries

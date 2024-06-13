@@ -59,7 +59,8 @@ class FrequencyRanker(Ranker):
 
     def rank(self, query_batch: QueryGraphBatch) -> torch.Tensor:
         # Frequency does not depend on the query, we simply take the batch_size and repeat the frequencies
-        return self._frequencies.repeat(len(query_batch.query_diameter), 1)
+        ranks: torch.Tensor = self._frequencies.repeat(len(query_batch.query_diameter), 1)
+        return ranks
 
 
 class TypedFrequencyRanker(Ranker):

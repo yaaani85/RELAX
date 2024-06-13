@@ -55,7 +55,7 @@ def execute_pipeline(dataset: QEDataset) -> None:
         metric_aggregator.average = "micro"
 
         metric_aggregator.process_scores_(scores, targets)
-
+    assert the_one_score, "It seems there were no queries in the batch"
     # ######### TEST CODE ##########
     targets_list = index_target_to_sets(indices, targets_only)
     sorted_scores, sorted_indices = the_one_score.sort()
