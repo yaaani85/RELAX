@@ -148,3 +148,7 @@ class HashVertexGraph(Generic[VertexID, EdgeLabel], Graph[VertexID, VertexID, tu
 
     def iterate_outgoing_edges_label_and_target(self, vertex: VertexID) -> Iterable[Tuple[EdgeLabel, VertexID]]:
         return self._edge_map[vertex]
+
+    # Might become slow, add counter to add_edge
+    def get_total_number_of_edges(self) -> int:
+        return sum(len(v) for k, v in self._edge_map.items())

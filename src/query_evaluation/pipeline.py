@@ -1,53 +1,23 @@
 from query_evaluation.evaluation import Metrics, RankingMetricAggregator
-from query_evaluation.ranker import FrequencyRanker
+from query_evaluation.ranker import OutDegreeRanker, InDegreeRanker
 from query_evaluation.dataset import QEDataset
 from gqs.loader import QueryGraphBatch
-
-# def KGReasoning_to_zero_qual_queries_dataset(import_source: pathlib.Path, dataset: Dataset) -> None:
+from pathlib import Path
 
 import torch
 
 
-def execute_pipeline(dataset: QEDataset) -> None:
+def execute_pipeline(dataset: QEDataset) -> Metrics:
 
     # TODO fix which type of ranker is called.
-    frequency_ranker = FrequencyRanker(dataset)
-    # frequency_ranker = TypedFrequencyRanker(dataset)
+    frequency_ranker = InDegreeRanker(dataset)
     metric_aggregator = RankingMetricAggregator()
 
-    frequency_ranker = FrequencyRanker(dataset)
-    metric_aggregator = RankingMetricAggregator()
-    # # ######### TEST CODE ##########
-    # indices = []
-    # targets_only = []
-    # new_index = 0
-    # the_one_score = None
-    # # ##############################
     for query_batch in dataset.test_queries():
+
         assert isinstance(query_batch, QueryGraphBatch)
 
-        print("Edge index:")
-        print(query_batch.edge_index)
-        print("\nEdge type:")
-        print(query_batch.edge_type)
-        print("\nEasy Targets:")
-        print(query_batch.easy_targets)
-        print("\nHard Targets:")
-        print(query_batch.hard_targets)
-
         scores: torch.Tensor = frequency_ranker.rank(query_batch)
-
-        print("\nRanking:")
-        print(scores)
-
-        # # ######### TEST CODE ##########
-        # TODO Right now only hard targets, should be a variable.
-        # targets = query_batch.hard_targets        # if the_one_score is None:
-        #     the_one_score = scores[0]
-        # indices += (targets[0] + new_index).tolist()
-        # new_index += targets[0].max().item() + 1
-        # targets_only += targets[1].tolist()
-        # # ##############################
 
         metric_aggregator.average = "micro"
 
@@ -56,32 +26,11 @@ def execute_pipeline(dataset: QEDataset) -> None:
             hard_targets=query_batch.hard_targets,
             easy_targets=query_batch.easy_targets)
 
-    # # ######### TEST CODE ##########
-    # assert the_one_score, "It seems there were no queries"
-    # targets_list = index_target_to_sets(indices, targets_only)
-    # sorted_scores, sorted_indices = the_one_score.sort()
-    # ranking = scores_index_to_sets(
-    #     sorted_scores.tolist(), sorted_indices.tolist())
-
-    # average = "macro"
-    # print("MACRO TEST START")
-    # make_metrics_test(average, targets_list, ranking)
-    # print("MACRO TEST END")
-
-    # average = "micro"
-    # print("MICRO TEST START")
-    # make_metrics_test(average, targets_list, ranking)
-    # print("MICRO TEST END")
-    # ###############################
     metrics: Metrics = metric_aggregator.finalize()
-    # TODO Add print to file - print options here
-    metrics.print_results()
+    print(metrics)
+    return metrics
 
 
 if __name__ == "__main__":
-    dataset: QEDataset = QEDataset("hp")
-    execute_pipeline(dataset)
-
-# / main
-# fun frequency
-# run type frequency
+    dataset: QEDataset = QEDataset("fb", Path("/home/yaaani85/Documents/projects/query_evaluation/datasets/"))
+    metrics: Metrics = execute_pipeline(dataset)

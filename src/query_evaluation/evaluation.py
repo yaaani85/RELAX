@@ -1,5 +1,4 @@
 """Evaluation utilities."""
-from __future__ import annotations
 import dataclasses
 import logging
 from abc import abstractmethod
@@ -12,10 +11,10 @@ import torch
 from query_evaluation.ranker import RankType
 
 # from .data.mapping import get_entity_mapper
-from .typing import FloatTensor, LongTensor
+from .custom_typing import FloatTensor, LongTensor
 
 __all__ = [
-    "RankingMetricAggregator",
+    "RankingletricAggregator",
     "Metrics"
 ]
 
@@ -30,23 +29,23 @@ class Metrics:
     def __init__(self, metrics: dict[str, float]) -> None:
         self.metrics = metrics
 
-    def print_results(self) -> None:
-        '''@ruud needs doc'''
-        # print_dict = {"optimistic": {}, "realistic": {}, "pessimistic": {}}
-        # max_length = 0
-        # for key, value in self.metrics.items():
-        #     experiment_name, metric = key.split(".")
-        #     print_dict[experiment_name][metric] = value
-        #     max_length = max(max_length, len(metric))
+    def __str__(self):
+        print_dict = {"optimistic": {}, "realistic": {}, "pessimistic": {}}
+        max_length = 0
+        for key, value in self.metrics.items():
+            experiment_name, metric = key.split(".")
+            print_dict[experiment_name][metric] = value
+            max_length = max(max_length, len(metric))
 
-        # for experiment_name, experiment_set in print_dict.items():
-        #     print(experiment_name + ":")
-        #     for metric, value in experiment_set.items():
-        #         padding = " " * (max_length - len(metric))
-        #         print(f"\t{metric}{padding} = {value}")
-        print(self.metrics)
+        for experiment_name, experiment_set in print_dict.items():
+            if experiment_name != "realistic":
+                continue
+            print(experiment_name + ":")
+            for metric, value in experiment_set.items():
+                padding = " " * (max_length - len(metric))
+                print(f"\t{metric}{padding} = {value}")
 
-
+        return ""
 @dataclasses.dataclass
 class _Ranks:
     """Rank results."""
@@ -65,7 +64,8 @@ class _Ranks:
     @property
     def realistic(self) -> FloatTensor:
         """Return the realistic rank, i.e. the average of optimistic and pessimistic rank."""
-        average: FloatTensor = (self.optimistic + self.pessimistic).float() * 0.5
+        average: FloatTensor = (
+            self.optimistic + self.pessimistic).float() * 0.5
         return average
 
     def __post_init__(self) -> None:
@@ -114,8 +114,10 @@ def filter_ranks(
         Filtered ranks.
     """
     smaller_rank = ranks.unsqueeze(dim=0) < ranks.unsqueeze(dim=1)
-    same_batch: FloatTensor = batch_id.unsqueeze(dim=0) == batch_id.unsqueeze(dim=1)
-    adjusted_ranks: FloatTensor = ranks - (smaller_rank & same_batch).sum(dim=1)
+    same_batch: FloatTensor = batch_id.unsqueeze(
+        dim=0) == batch_id.unsqueeze(dim=1)
+    adjusted_ranks: FloatTensor = ranks - \
+        (smaller_rank & same_batch).sum(dim=1)
     assert cast(torch.BoolTensor, (adjusted_ranks > 0)).all()
     return adjusted_ranks
 
@@ -243,7 +245,7 @@ def _weighted_mean(
     # tensor = tensor.float()
     the_mean: FloatTensor
     if weight is None:
-        the_mean = tensor.mean()
+        the_mean = tensor.float().mean()
         return the_mean
     the_mean = (tensor * weight).sum() / weight.sum()
     return the_mean
@@ -264,9 +266,11 @@ class _RankingMetricAggregator:
         assert cast(torch.BoolTensor, (ranks > 0)).all()
         rank_reciprocal = ranks.float().reciprocal()
 
-        weighted_number_elements: int = ranks.shape[0] if weight is None else int(weight.sum())  # assume sum to integer
+        weighted_number_elements: int = ranks.shape[0] if weight is None else int(
+            weight.sum())  # assume sum to integer
         weighted_rank: float = _weighted_mean(ranks, weight=weight).item()
-        weighted_reciprocal_rank: float = _weighted_mean(rank_reciprocal, weight=weight).item()
+        weighted_reciprocal_rank: float = _weighted_mean(
+            rank_reciprocal, weight=weight).item()
 
         hits_metrics = (_weighted_mean(
             (ranks <= k).float(),  # type: ignore
@@ -376,7 +380,8 @@ class RankingMetricAggregator(ScoreAggregator):
         result[f"{RankType.RANK_REALISTIC}.expected_mean_rank"] = expected_mean_rank
         result[f"{RankType.RANK_REALISTIC}.adjusted_mean_rank"] = result[f"{RankType.RANK_REALISTIC}.mean_rank"] / expected_mean_rank
         result[f"{RankType.RANK_REALISTIC}.adjusted_mean_rank_index"] = 1 - \
-            ((result[f"{RankType.RANK_REALISTIC}.mean_rank"] - 1) / (expected_mean_rank - 1))
+            ((result[f"{RankType.RANK_REALISTIC}.mean_rank"] - 1) /
+             (expected_mean_rank - 1))
 
         metrics: Metrics = Metrics(result)
 

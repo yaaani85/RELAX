@@ -10,7 +10,8 @@ RANK_OPTIMISTIC: RankType = "optimistic"
 RANK_REALISTIC: RankType = "realistic"
 RANK_PESSIMISTIC: RankType = "pessimistic"
 # RANK_TYPES: Tuple[RankType, ...] = typing.get_args(RankType) # Python >= 3.8
-RANK_TYPES: Tuple[RankType, ...] = (RANK_OPTIMISTIC, RANK_REALISTIC, RANK_PESSIMISTIC)
+RANK_TYPES: Tuple[RankType, ...] = (
+    RANK_OPTIMISTIC, RANK_REALISTIC, RANK_PESSIMISTIC)
 RANK_TYPE_SYNONYMS: Mapping[str, RankType] = {
     "best": RANK_OPTIMISTIC,
     "worst": RANK_PESSIMISTIC,
@@ -26,5 +27,6 @@ def normalize_rank_type(rank: str | None) -> RankType:
     rank = rank.lower()
     rank = RANK_TYPE_SYNONYMS.get(rank, rank)
     if rank not in RANK_TYPES:
-        raise ValueError(f"Invalid target={rank}. Possible values: {RANK_TYPES}")
+        raise ValueError(
+            f"Invalid target={rank}. Possible values: {RANK_TYPES}")
     return cast(RankType, rank)

@@ -66,32 +66,58 @@ def convertRDF_to_ID_graph(rdf_graph: HashVertexGraph[str, str],
     return converted
 
 
-class FrequencyRanker(Ranker):
+class InDegreeRanker(Ranker):
     def __init__(self, dataset: QEDataset) -> None:
-        RDF_graph: HashVertexGraph[str, str] = dataset.train_and_validation_graph
-        graph: HashVertexGraph[int, int] = convertRDF_to_ID_graph(RDF_graph, dataset.entity_mapper, dataset.relation_mapper)
+        RDF_graph: HashVertexGraph[str,
+                                   str] = dataset.train_and_validation_graph
+        self.graph: HashVertexGraph[int, int] = convertRDF_to_ID_graph(
+            RDF_graph, dataset.entity_mapper, dataset.relation_mapper)
 
-        frequencies = torch.ones((dataset.entity_mapper.number_of_real_entities()))
-        # in_degrees: Counter[int] = Counter()
-        for s in graph.get_vertices():
-            for _, o in graph.iterate_outgoing_edges_label_and_target(s):
+        frequencies = torch.zeros(
+            (dataset.entity_mapper.number_of_real_entities()))
+        for s in self.graph.get_vertices():
+            for _, o in self.graph.iterate_outgoing_edges_label_and_target(s):
                 # in_degrees.update([o])
                 frequencies[o] += 1
 
-        self._frequencies = 1 / frequencies
+        self._frequencies = frequencies / self.graph.get_total_number_of_edges()
 
     def rank(self, query_batch: QueryGraphBatch) -> torch.Tensor:
         # Frequency does not depend on the query, we simply take the batch_size and repeat the frequencies
-        ranks: torch.Tensor = self._frequencies.repeat(len(query_batch.query_diameter), 1)
+        ranks: torch.Tensor = self._frequencies.repeat(
+            len(query_batch.query_diameter), 1)
         return ranks
 
+class OutDegreeRanker(Ranker):
+    def __init__(self, dataset: QEDataset) -> None:
+        RDF_graph: HashVertexGraph[str,
+                                   str] = dataset.train_and_validation_graph
+        self.graph: HashVertexGraph[int, int] = convertRDF_to_ID_graph(
+            RDF_graph, dataset.entity_mapper, dataset.relation_mapper)
+
+        frequencies = torch.zeros(
+            (dataset.entity_mapper.number_of_real_entities()))
+        for s in self.graph.get_vertices():
+            for _, o in self.graph.iterate_outgoing_edges_label_and_target(s):
+                # in_degrees.update([o])
+                frequencies[s] += 1
+
+        self._frequencies = frequencies / self.graph.get_total_number_of_edges()
+
+    def rank(self, query_batch: QueryGraphBatch) -> torch.Tensor:
+        # Frequency does not depend on the query, we simply take the batch_size and repeat the frequencies
+        ranks: torch.Tensor = self._frequencies.repeat(
+            len(query_batch.query_diameter), 1)
+        return ranks
 
 class TypedFrequencyRanker(Ranker):
     def __init__(self, dataset: QEDataset) -> None:
         self.dataset = dataset
         self.num_entities = dataset.entity_mapper.number_of_real_entities()
-        RDF_graph: HashVertexGraph[str, str] = dataset.train_and_validation_graph
-        graph: HashVertexGraph[int, int] = convertRDF_to_ID_graph(RDF_graph, dataset.entity_mapper, dataset.relation_mapper)
+        RDF_graph: HashVertexGraph[str,
+                                   str] = dataset.train_and_validation_graph
+        graph: HashVertexGraph[int, int] = convertRDF_to_ID_graph(
+            RDF_graph, dataset.entity_mapper, dataset.relation_mapper)
 
         in_degrees_per_type: defaultdict[int, Counter[int]] = defaultdict()
 
@@ -110,7 +136,8 @@ class TypedFrequencyRanker(Ranker):
 
     def rank(self, query_batch: QueryGraphBatch) -> torch.Tensor:
         # TODO test  this one almost finished.
-        scores = torch.empty(len(query_batch.query_diameter), self.num_entities)
+        scores = torch.empty(
+            len(query_batch.query_diameter), self.num_entities)
         relevant_types: list[int] = []
         offset = 0
         for query_id, diameter in enumerate(query_batch.query_diameter):

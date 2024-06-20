@@ -6,6 +6,7 @@ from query_evaluation.graph.load import loadTripleFile_non_robust
 from gqs.loader import get_query_data_loaders, QueryGraphBatch
 from gqs.sample import Sample
 from query_evaluation.graph.graph import HashVertexGraph
+from pathlib import Path
 
 __ALL__ = ["QEDataset"]
 
@@ -16,14 +17,16 @@ class QEDataset(GQSDataset):
        Starting from this GQSDatasets it then creates
     """
 
-    def __init__(self, dataset_name: str):
-        super().__init__(dataset_name)
+    def __init__(self, dataset_name: str, root_directory: Optional[Path] = None):
+        super().__init__(dataset_name, root_directory)
 
     @property
     def train_and_validation_graph(self) -> HashVertexGraph[str, str]:
         with open(self.train_split_location()) as train:
+            print(self.train_split_location())
             with open(self.validation_split_location()) as valid:
-                train_and_validation_graph: HashVertexGraph[str, str] = loadTripleFile_non_robust([train, valid])
+                train_and_validation_graph: HashVertexGraph[str, str] = loadTripleFile_non_robust([
+                                                                                                  train, valid])
                 return train_and_validation_graph
 
     # @property
@@ -31,5 +34,4 @@ class QEDataset(GQSDataset):
         sample = sample or Sample("**", "*")
         query_set, _ = get_query_data_loaders(self, [], [], [sample])
         test_queries: DataLoader[QueryGraphBatch] = query_set["test"]
-        print("type", test_queries)
         return test_queries
