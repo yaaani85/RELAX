@@ -25,61 +25,19 @@
 <!-- ABOUT THE PROJECT -->
 ## About The Project
 
-
-
-### Built With
-
-This section should list any major frameworks/libraries used to bootstrap your project. Leave any add-ons/plugins for the acknowledgements section. Here are a few examples.
-
-
-
-<p align="right">(<a href="#readme-top">back to top</a>)</p>
-
-
-
-<!-- GETTING STARTED -->
-## Getting Started
-
-This is an example of how you may give instructions on setting up your project locally.
-To get a local copy up and running follow these simple example steps.
-
-### Installation
-
-_Below is an example of how you can instruct your audience on installing and setting up your app. This template doesn't rely on any external dependencies or services._
-
-
-1. Clone repo
-   ```sh
-   pip install -e .
-   ```
-
-<p align="right">(<a href="#readme-top">back to top</a>)</p>
-
-// ... existing logo and intro section ...
-
-## About The Project
-
-This project provides a suite of query evaluation tools for analyzing and determining the hardness of datasets. It includes several ranking algorithms for evaluating query patterns in knowledge graphs.
+This project provides a suite of query evaluation tools for analyzing and determining the hardness of datasets. 
 
 ### Rankers
 The project implements multiple ranking strategies:
-- **InDegreeRanker**: Ranks entities based on how frequently they appear as objects in triples
-- **OutDegreeRanker**: Ranks entities based on how frequently they appear as subjects in triples
-- **IndegreeGivenRelationRanker**: Considers relationship types when ranking based on incoming edges
-- **RelaxedAnchorRanker**: Uses SPARQL queries to rank entities based on relaxed anchor patterns
+- **InDegreeRanker**: Ranks entities based on how frequently they appear as objects in train and validation graphs    
+- **OutDegreeRanker**: Ranks entities based on how frequently they appear as subjects in train and validation graphs
+- **IndegreeGivenRelationRanker**: Considers relationship types when ranking based on incoming edges in train and validation graphs
+- **RelaxedAnchorRanker**: Uses SPARQL queries to rank entities based on relaxed anchor patterns on the train and validation graphs
 
-### Built With
-
-* Python 3.8+
-* PyTorch
-* RDFlib
-* SPARQL
-
-// ... existing sections ...
 
 ## Getting Started
 
-To use this project, you'll need access to a graph database and Python 3.8 or higher installed.
+To use this project, you'll need access to a GraphDB and Python 3.8 or higher installed.
 
 ### Prerequisites
 
@@ -104,11 +62,18 @@ To use this project, you'll need access to a graph database and Python 3.8 or hi
 3. TODO: write GQS STEPS @M
 4. Ensure dataset files are present in `datasets/` directory
 5. Create a repository in GraphDB for the dataset
-6. Configure your database connection by setting environment variables in `.env` file:
+6. Copy `.env_example` to create your own `.env` file:
+   ```bash
+   cp .env_example .env
+   ```
+7. Configure your database connection by setting environment variables in `.env` file:
    ```sh
    GRAPH_DB_REPO_ID=your_repo_id
    GRAPH_DB_URL=http://localhost:7200
    ```
 
 ## Usage
-
+To evaluate all rankers on a dummy dataset
+```sh
+query_evaluation evaluate --dataset harrypotterdev --repository-id harrypotterdev
+```

@@ -1,0 +1,4 @@
+<https://harrypotter.fandom.com/wiki/Neville_Longbottom> <https://schema.org/knows> <https://harrypotter.fandom.com/wiki/Ronald_Weasley> .
+<https://harrypotter.fandom.com/wiki/Luna_Lovegood> <https://schema.org/knows> <https://harrypotter.fandom.com/wiki/Harry_Potter> .
+<https://harrypotter.fandom.com/wiki/Ronald_Weasley> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://schema.org/Person> .
+<place:hogwarts> <https://schema.org/name> "Hogwarts School of Witchcraft and Wizardry" .

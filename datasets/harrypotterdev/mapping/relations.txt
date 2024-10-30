@@ -1,0 +1,8 @@
+http://www.w3.org/1999/02/22-rdf-syntax-ns#type
+http://xmlns.com/foaf/0.1/birthday
+https://schema.org/alumniOf
+https://schema.org/givenName
+https://schema.org/knows
+https://schema.org/logo
+https://schema.org/name
+https://schema.org/slogan

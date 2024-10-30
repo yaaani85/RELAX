@@ -42,6 +42,7 @@ def main() -> None:
 )
 def evaluate(dataset: str, ranker: tuple[str, ...], repository_id: str | None, output_file_path: str) -> None:
     """Evaluate a query answering dataset"""
+    print(f"Evaluating dataset: {dataset}")
     qe_dataset: QEDataset = QEDataset(dataset)
     
     # Initialize all requested rankers
