@@ -1,16 +1,17 @@
 import click
+import os
 
 from query_evaluation.engine import QueryEvaluationEngine
 from query_evaluation.dataset import QEDataset
 from query_evaluation.custom_types import RankerType
 from query_evaluation.factory import get_ranker
 from query_evaluation.utils import save_results_to_file
-
+from dotenv import load_dotenv
 
 @click.group(context_settings={'show_default': True})
 def main() -> None:
     """The main entry point."""
-
+    load_dotenv()
 
 @main.command(help="Evaluate a query answering dataset")
 @click.option(
@@ -28,20 +29,16 @@ def main() -> None:
     help="Path to the datasets directory",
 )
 @click.option(
-    "--repository-id",
-    type=str,
-    default=None,
-    help="Repository ID (graphDB) for triple store-based rankers. Required for RelaxedAnchor ranker.",
-)
-@click.option(
     "--output-file-path",
     type=str,
     default="results.json",
     help="Path to save the evaluation results",
     show_default=True,
 )
-def evaluate(dataset: str, ranker: tuple[str, ...], repository_id: str | None, output_file_path: str) -> None:
+def evaluate(dataset: str, ranker: tuple[str, ...], output_file_path: str) -> None:
     """Evaluate a query answering dataset"""
+    repository_id = os.getenv("DEFAULT_REPOSITORY_ID", "harrypotterdev")
+    
     print(f"Evaluating dataset: {dataset}")
     qe_dataset: QEDataset = QEDataset(dataset)
     

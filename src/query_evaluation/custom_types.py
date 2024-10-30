@@ -22,8 +22,8 @@ class RankerType(str, Enum):
     """Ranker type enumeration."""
     INDEGREE = "indegree"
     OUTDEGREE = "outdegree"
-    INDEGREE_RELATION = "indegree_relation"
-    RELAXED_ANCHOR = "relaxed_anchor"
+    INDEGREE_RELATION = "indegree-relation"
+    RELAXED_ANCHOR = "relaxed-anchor"
 
 # Rank type constants
 RANK_OPTIMISTIC = RankType.RANK_OPTIMISTIC

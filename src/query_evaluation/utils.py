@@ -17,7 +17,10 @@ def save_results_to_file(metrics: Dict[str, Metrics], output_path: str | Path) -
         output_path: Path where to save the results
     """
     # Convert metrics to JSON-serializable format
-    results = {name: metrics.to_dict() for name, metrics in metrics.items()}
+    serializable_metrics = {
+        ranker_name: metric.metrics  # Use the internal metrics dictionary
+        for ranker_name, metric in metrics.items()
+    }
     
     # Ensure output directory exists
     output_path = Path(output_path)
@@ -26,7 +29,7 @@ def save_results_to_file(metrics: Dict[str, Metrics], output_path: str | Path) -
     # Save results
     import json
     with open(output_path, 'w') as f:
-        json.dump(results, f, indent=2)
+        json.dump(serializable_metrics, f, indent=2)
     print(f"Results saved to {output_path}")
 
 

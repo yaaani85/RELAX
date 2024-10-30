@@ -6,6 +6,8 @@ from query_evaluation.factory import get_ranker
 from query_evaluation.dataset import QEDataset
 from gqs.loader import QueryGraphBatch
 from pathlib import Path
+import os
+from dotenv import load_dotenv 
 
 
 class QueryEvaluationEngine:
@@ -48,7 +50,13 @@ class QueryEvaluationEngine:
 
 
 if __name__ == "__main__":
-    dataset = QEDataset("harrypotterdev", Path("../../datasets/"))
-    rankers = [get_ranker(RankerType.RELAXED_ANCHOR, dataset, "harrypotterdev")]
+    # Load environment variables
+    load_dotenv()
+    
+    # Get repository ID from environment variable, fallback to harrypotterdev if not set
+    repository_id = os.getenv("GRAPH_DB_REPO_ID", "harrypotterdev")
+    
+    dataset = QEDataset(repository_id, Path("../../datasets/"))
+    rankers = [get_ranker(RankerType.RELAXED_ANCHOR, dataset, repository_id)]
     engine = QueryEvaluationEngine(dataset, rankers)
     metrics = engine.evaluate()
