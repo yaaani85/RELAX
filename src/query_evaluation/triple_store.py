@@ -1,4 +1,6 @@
 from typing import Dict, Any, Optional
+import os
+from dotenv import load_dotenv
 import requests
 from urllib.parse import quote
 from pathlib import Path
@@ -25,13 +27,19 @@ class TripleStore:
     
     def __init__(
         self, 
-        repository_id: str, 
-        dataset: QEDataset, 
-        endpoint: str = "http://localhost:7200",
+        repository_id: str = None, 
+        dataset: QEDataset = None, 
+        endpoint: str = None,
     ):
-        self.endpoint = endpoint.rstrip('/')
-        self.repository_endpoint = f"{self.endpoint}/repositories/{repository_id}"
-        self.repository_id = repository_id
+        # Load environment variables
+        load_dotenv()
+        
+        self.endpoint = endpoint or os.getenv('GRAPHDB_URL', 'http://localhost:7200').rstrip('/')
+        self.repository_id = repository_id or os.getenv('GRAPHDB_REPOSITORY_ID')
+        if not self.repository_id:
+            raise TripleStoreException("Repository ID must be provided either through constructor or GRAPHDB_REPOSITORY_ID env variable")
+            
+        self.repository_endpoint = f"{self.endpoint}/repositories/{self.repository_id}"
         self.dataset = dataset
         self.headers = {
             "Accept": "application/sparql-results+json",

@@ -55,23 +55,60 @@ _Below is an example of how you can instruct your audience on installing and set
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
+// ... existing logo and intro section ...
 
+## About The Project
 
-<!-- USAGE EXAMPLES -->
+This project provides a suite of query evaluation tools for analyzing and determining the hardness of datasets. It includes several ranking algorithms for evaluating query patterns in knowledge graphs.
+
+### Rankers
+The project implements multiple ranking strategies:
+- **InDegreeRanker**: Ranks entities based on how frequently they appear as objects in triples
+- **OutDegreeRanker**: Ranks entities based on how frequently they appear as subjects in triples
+- **IndegreeGivenRelationRanker**: Considers relationship types when ranking based on incoming edges
+- **RelaxedAnchorRanker**: Uses SPARQL queries to rank entities based on relaxed anchor patterns
+
+### Built With
+
+* Python 3.8+
+* PyTorch
+* RDFlib
+* SPARQL
+
+// ... existing sections ...
+
+## Getting Started
+
+To use this project, you'll need access to a graph database and Python 3.8 or higher installed.
+
+### Prerequisites
+
+1. Create a repository in your graph database and note down the repository ID
+2. Set up your Python environment:
+   ```sh
+   python -m venv venv
+   source venv/bin/activate  # On Windows: venv\Scripts\activate
+   ```
+
+### Installation
+
+1. Clone the repository
+   ```sh
+   git clone https://github.com/yourusername/query-evaluation.git
+   ```
+
+2. Install the package in development mode
+   ```sh
+   pip install -e .
+   ```
+3. TODO: write GQS STEPS @M
+4. Ensure dataset files are present in `datasets/` directory
+5. Create a repository in GraphDB for the dataset
+6. Configure your database connection by setting environment variables in `.env` file:
+   ```sh
+   GRAPH_DB_REPO_ID=your_repo_id
+   GRAPH_DB_URL=http://localhost:7200
+   ```
+
 ## Usage
-
-Use this space to show useful examples of how a project can be used. Additional screenshots, code examples and demos work well in this space. You may also link to more resources.
-
-_For more examples, please refer to the [Documentation](https://example.com)_
-
-<p align="right">(<a href="#readme-top">back to top</a>)</p>
-
-
-
-
-See the [open issues](https://github.com/othneildrew/Best-README-Template/issues) for a full list of proposed features (and known issues).
-
-<p align="right">(<a href="#readme-top">back to top</a>)</p>
-
-
 

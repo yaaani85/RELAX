@@ -4,7 +4,7 @@ from typing import Annotated
 from pathlib import Path
 from pytest import fixture
 
-from query_evaluation.pipeline import execute_pipeline
+from query_evaluation.engine import execute_pipeline
 from query_evaluation.dataset import QEDataset
 from query_evaluation.evaluation import Metrics, RankingMetricAggregator
 from query_evaluation.ranker import OutDegreeRanker
@@ -19,6 +19,7 @@ def run_dataset_test_first() -> None:
 
 @fixture
 def out_degree_ground_truth() -> torch.Tensor:
+    # Outdegree or p(S)
     # The dataset (train.nt+val.nt) used for this test has 8 triples, 6 entities, 3 relations:
     # Outgoing edges in fake dataset:
     # Neville 3
@@ -39,9 +40,9 @@ def test_outdegree_ranker(out_degree_ground_truth: torch.Tensor,
     frequency_ranker = OutDegreeRanker(dataset)
 
     test_queries = dataset.test_queries()
-    query_batch = next(iter(test_queries))
+    query_batch = test_queries[0]
 
-    scores: torch.Tensor = frequency_ranker.rank(query_batch)[0]
+    scores: torch.Tensor = frequency_ranker.rank(query_batch)
     sorted_scores, _ = torch.sort(scores)
     sorted_ground_truth, _ = torch.sort(out_degree_ground_truth)
 

@@ -1,9 +1,10 @@
 from typing import Optional
 from gqs.dataset import Dataset as GQSDataset
-from torch.utils.data.dataloader import DataLoader
+from torch.utils.data import Dataset as TorchDataset
 # TODO either make "qet_query_dataset" class method of QEDataset or staticmethod at QQSDataset
 from query_evaluation.graph.load import loadTripleFile_non_robust
-from gqs.loader import get_query_data_loaders, QueryGraphBatch
+from gqs.loader import get_query_datasets
+from gqs.query_representation.torch import TorchQuery
 from gqs.sample import Sample
 from query_evaluation.graph.graph import HashVertexGraph
 from pathlib import Path
@@ -12,26 +13,62 @@ __ALL__ = ["QEDataset"]
 
 
 class QEDataset(GQSDataset):
-    """QueryEvaluation Dataset inherits (and assumes) a QQS dataset, please
-        see https://github.com/miselico/graph_query_sampler/
-       Starting from this GQSDatasets it then creates
+    """QueryEvaluation Dataset that extends GQSDataset.
+    
+    This class provides functionality for working with query evaluation datasets,
+    building upon the graph_query_sampler framework.
+    
+    Args:
+        dataset_name: Name of the dataset to load
+        root_directory: Optional root directory path for the dataset
     """
 
     def __init__(self, dataset_name: str, root_directory: Optional[Path] = None):
         super().__init__(dataset_name, root_directory)
+        self._train_val_graph: Optional[HashVertexGraph[str, str]] = None
+        self._test_queries: Optional[TorchDataset[TorchQuery]] = None
 
     @property
     def train_and_validation_graph(self) -> HashVertexGraph[str, str]:
-        with open(self.train_split_location()) as train:
-            print(self.train_split_location())
-            with open(self.validation_split_location()) as valid:
-                train_and_validation_graph: HashVertexGraph[str, str] = loadTripleFile_non_robust([
-                                                                                                  train, valid])
-                return train_and_validation_graph
+        """Loads and caches the combined train and validation graph.
+        
+        Returns:
+            HashVertexGraph containing both training and validation triples
+        
+        Raises:
+            FileNotFoundError: If train or validation files cannot be found
+        """
+        if self._train_val_graph is not None:
+            return self._train_val_graph
+            
+        try:
+            with open(self.train_split_location()) as train, \
+                 open(self.validation_split_location()) as valid:
+                self._train_val_graph = loadTripleFile_non_robust([train, valid])
+                return self._train_val_graph
+        except FileNotFoundError as e:
+            raise FileNotFoundError(f"Could not load dataset files: {e}")
 
-    # @property
-    def test_queries(self, sample: Optional[Sample] = None) -> DataLoader[QueryGraphBatch]:
+    @property
+    def test_queries(self) -> TorchDataset[TorchQuery]:
+        """The default test queries dataset.
+        
+        Returns:
+            TorchDataset containing all test queries
+        """
+        if self._test_queries is None:
+            self._test_queries = self._get_test_queries()
+        return self._test_queries
+
+    def _get_test_queries(self, sample: Optional[Sample] = None) -> TorchDataset[TorchQuery]:
+        """Retrieves filtered test queries based on the provided sample.
+        
+        Args:
+            sample: Optional Sample object to filter queries. Defaults to ("**", "*")
+        
+        Returns:
+            TorchDataset containing the filtered test queries
+        """
         sample = sample or Sample("**", "*")
-        query_set, _ = get_query_data_loaders(self, [], [], [sample])
-        test_queries: DataLoader[QueryGraphBatch] = query_set["test"]
-        return test_queries
+        query_set, _ = get_query_datasets(self, [], [], [sample])
+        return query_set["test"]

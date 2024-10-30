@@ -8,10 +8,7 @@ import numpy
 import pandas
 import torch
 
-from query_evaluation.ranker import RankType
-
-# from .data.mapping import get_entity_mapper
-from .custom_typing import FloatTensor, LongTensor
+from query_evaluation.custom_types import FloatTensor, LongTensor, RankType
 
 __all__ = [
     "RankingletricAggregator",
@@ -37,15 +34,14 @@ class Metrics:
             print_dict[experiment_name][metric] = value
             max_length = max(max_length, len(metric))
 
+        result = []
         for experiment_name, experiment_set in print_dict.items():
-            if experiment_name != "realistic":
-                continue
-            print(experiment_name + ":")
+            result.append(f"\n{experiment_name}:")
             for metric, value in experiment_set.items():
                 padding = " " * (max_length - len(metric))
-                print(f"\t{metric}{padding} = {value}")
+                result.append(f"\t{metric}{padding} = {value}")
 
-        return ""
+        return "\n".join(result)
 @dataclasses.dataclass
 class _Ranks:
     """Rank results."""
@@ -149,11 +145,11 @@ def score_to_rank_multi_target(
         case macro is selected.
     """
     num_hard_targets = hard_targets.shape[1]
-
+    batch_id = torch.tensor([0])
     # scores: (batch_size, num_entities)
     # targets: (2, nnz)
     targets = torch.cat((hard_targets, easy_targets), dim=-1)
-    batch_id, entity_id = targets
+    entity_id = targets
     # get positive scores: shape: (nnz,)
     positive_scores = scores[batch_id, entity_id]
 
@@ -366,8 +362,10 @@ class RankingMetricAggregator(ScoreAggregator):
     def finalize(self) -> Metrics:  # noqa: D102
         result: dict[str, float] = dict()
         for rank_type, agg in self._aggregators.items():
+            print("RT", rank_type)
             for key, value in agg.finalize().items():
-                result[f"{rank_type}.{key}"] = value
+                rank_type_str = rank_type.value  # Convert enum to string value
+                result[f"{rank_type_str}.{key}"] = value
         self._aggregators.clear()
         # adjusted mean rank (index)
         if len(self._expected_ranks_weights) == 0 or any(w is None for w in self._expected_ranks_weights):
@@ -377,10 +375,10 @@ class RankingMetricAggregator(ScoreAggregator):
                 cast(List[torch.Tensor], self._expected_ranks_weights))
         expected_mean_rank = _weighted_mean(tensor=torch.cat(
             self._expected_ranks), weight=weights).item()
-        result[f"{RankType.RANK_REALISTIC}.expected_mean_rank"] = expected_mean_rank
-        result[f"{RankType.RANK_REALISTIC}.adjusted_mean_rank"] = result[f"{RankType.RANK_REALISTIC}.mean_rank"] / expected_mean_rank
-        result[f"{RankType.RANK_REALISTIC}.adjusted_mean_rank_index"] = 1 - \
-            ((result[f"{RankType.RANK_REALISTIC}.mean_rank"] - 1) /
+        result[f"{RankType.RANK_REALISTIC.value}.expected_mean_rank"] = expected_mean_rank
+        result[f"{RankType.RANK_REALISTIC.value}.adjusted_mean_rank"] = result[f"{RankType.RANK_REALISTIC.value}.mean_rank"] / expected_mean_rank
+        result[f"{RankType.RANK_REALISTIC.value}.adjusted_mean_rank_index"] = 1 - \
+            ((result[f"{RankType.RANK_REALISTIC.value}.mean_rank"] - 1) /
              (expected_mean_rank - 1))
 
         metrics: Metrics = Metrics(result)
