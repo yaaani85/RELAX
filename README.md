@@ -1,33 +1,12 @@
 
 
-<!-- PROJECT LOGO -->
-<br />
-<div align="center">
-    <img src="images/project.png" alt="Logo" width="800" height="800">
-
-  <h3 align="center">Query Evaluation</h3>
-
-  <p align="center">
-    A query evaluation tool for determining hardness of datasets
-    <br />
-    <a href="."><strong>Explore the docs »</strong></a>
-    <br />
-    <br />
-    <a href=".">View Demo</a>
-    ·
-    <a href=".">Report Bug</a>
-    ·
-    <a href=".">Request Feature</a>
-  </p>
-</div>
-
 
 <!-- ABOUT THE PROJECT -->
 ## About The Project
 
-This project provides a suite of query evaluation tools for analyzing and determining the hardness of datasets. 
+This project provides a suite of tools for analyzing and determining the hardness of datasets for Complex Query Answering. 
 
-### Rankers
+### CurrentRankers
 The project implements multiple ranking strategies:
 - **InDegreeRanker**: Ranks entities based on how frequently they appear as objects in train and validation graphs    
 - **OutDegreeRanker**: Ranks entities based on how frequently they appear as subjects in train and validation graphs
