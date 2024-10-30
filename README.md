@@ -3,13 +3,14 @@
 <!-- PROJECT LOGO -->
 <br />
 <div align="center">
-    <img src="images/queryhardness.png" alt="Logo" width="600" height="600">
+    <img src="images/cqahardness.png" alt="Logo" width="600" height="600">
 
   <h3 align="center">Query Evaluation</h3>
 
   <p align="center">
     A query evaluation tool for determining hardness of datasets
-
+    <br />
+    <a href="https://whimsical.com/cqa-hardness-6VFHFbr21ZgqC2Bi6nUYGz">Flow Chart</a>
   </p>
 </div>
 
