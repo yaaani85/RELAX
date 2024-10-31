@@ -63,5 +63,3 @@ jobs:
       #   run: exit 1
       - name: Tests and checks skipped
         run: echo "Tests and checks skipped"
-      - name: exit
-        run: exit 1

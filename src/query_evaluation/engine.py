@@ -7,7 +7,8 @@ from query_evaluation.dataset import QEDataset
 from gqs.loader import QueryGraphBatch
 from pathlib import Path
 import os
-from dotenv import load_dotenv 
+from dotenv import load_dotenv
+from tqdm import tqdm
 
 
 class QueryEvaluationEngine:
@@ -21,9 +22,8 @@ class QueryEvaluationEngine:
 
     def evaluate(self) -> Dict[str, Metrics]:
         """Execute the evaluation pipeline for all rankers."""
-        for query in self.test_queries:
+        for query in tqdm(self.test_queries, desc="Evaluating queries"):
             self._process_query(query)
-        
         return self._finalize_results()
 
     def _process_query(self, query: QueryGraphBatch) -> None:
@@ -50,12 +50,14 @@ class QueryEvaluationEngine:
 
 
 if __name__ == "__main__":
+    # For quick testing without CLI
+
     # Load environment variables
     load_dotenv()
     
     # Get repository ID from environment variable, fallback to harrypotterdev if not set
     repository_id = os.getenv("GRAPH_DB_REPO_ID", "harrypotterdev")
-    
+    print(f"Using repository ID: {repository_id}")
     dataset = QEDataset(repository_id, Path("../../datasets/"))
     rankers = [get_ranker(RankerType.RELAXED_ANCHOR, dataset, repository_id)]
     engine = QueryEvaluationEngine(dataset, rankers)

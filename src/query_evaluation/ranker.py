@@ -181,7 +181,7 @@ class RelaxedAnchorRanker(Ranker):
             sparql = f"SELECT ?t ({agg_expr} as ?count) WHERE {{\n"
         else:
             # Path query (1p, 2p, 3p)
-            sparql = "SELECT ?t (COUNT(DISTINCT ?a) as ?count) WHERE {{\n"
+            sparql = "SELECT ?t (COUNT(DISTINCT ?a) as ?count) WHERE {\n"
         
         # Second pass: Build triple patterns with proper variable naming
         anchor_vars = {}  # Map anchor edges to their variable names
@@ -219,14 +219,13 @@ class RelaxedAnchorRanker(Ranker):
             
             sparql += f"  {subj_var} {rel_uri} {obj_var} .\n"
         
-        sparql += "}}\nGROUP BY ?t\nORDER BY DESC(?count)"
+        sparql += "}\nGROUP BY ?t\nORDER BY DESC(?count)"
         
         return sparql
     
     def rank(self, query: TorchQuery) -> torch.Tensor:
         # Convert TorchQuery to SPARQL with relaxed anchors and aggregation
         sparql_query = self._build_relaxed_sparql_query(query)
-        
         # Execute SPARQL query using triple store
         results = self.triple_store.execute_query(sparql_query)
         
@@ -237,11 +236,10 @@ class RelaxedAnchorRanker(Ranker):
         for binding in results.get("results", {}).get("bindings", []):
             entity = binding.get("t", {}).get("value")  # Using ?t as target variable
             count = float(binding.get("count", {}).get("value", 0))
-            print("count", count)
             if entity:
                 entity_id = self.dataset.entity_mapper.lookup(entity)
                 scores[entity_id] = count
-        
+
         # Normalize scores
         if torch.sum(scores) > 0:
             scores = scores / torch.sum(scores)
