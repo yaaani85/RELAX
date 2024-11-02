@@ -9,6 +9,8 @@ from pathlib import Path
 import os
 from dotenv import load_dotenv
 from tqdm import tqdm
+import logging
+import torch
 
 
 class QueryEvaluationEngine:
@@ -22,18 +24,24 @@ class QueryEvaluationEngine:
 
     def evaluate(self) -> Dict[str, Metrics]:
         """Execute the evaluation pipeline for all rankers."""
-        for query in tqdm(self.test_queries, desc="Evaluating queries"):
-            self._process_query(query)
+        for query_idx, query in tqdm(enumerate(self.test_queries), desc="Evaluating queries"):
+            if query_idx == 100:
+                break
+            try:
+                self._process_query(query)
+            except TimeoutError as e:
+                logging.warning(f"Timeout occurred while processing query {query_idx, query.edge_index, query.edge_type}: {e}")
+                continue
         return self._finalize_results()
 
     def _process_query(self, query: QueryGraphBatch) -> None:
         """Process a single query for all rankers."""
         for ranker in self.rankers:
-            scores = ranker.rank(query).unsqueeze(0)
+            scores = ranker.rank(query)
             aggregator = self.metric_aggregators[ranker.__class__.__name__]
             aggregator.average = "micro"
             aggregator.process_scores_(
-                scores=scores,
+                scores=scores.unsqueeze(0),
                 hard_targets=query.hard_targets.unsqueeze(0),
                 easy_targets=query.easy_targets.unsqueeze(0)
             )
@@ -55,6 +63,12 @@ if __name__ == "__main__":
     # Load environment variables
     load_dotenv()
     
+    # Configure logging based on environment variable
+    log_level = os.getenv('LOG_LEVEL', 'INFO').upper()
+    logging.basicConfig(
+    level=getattr(logging, log_level),
+        format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
+    )
     # Get repository ID from environment variable, fallback to harrypotterdev if not set
     repository_id = os.getenv("GRAPH_DB_REPO_ID", "harrypotterdev")
     print(f"Using repository ID: {repository_id}")

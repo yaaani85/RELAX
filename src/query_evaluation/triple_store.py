@@ -10,7 +10,9 @@ import logging
 
 class TripleStoreException(Exception):
     """Custom exception for TripleStore-related errors."""
-    pass
+    def __init__(self, message: str, is_timeout: bool = False):
+        super().__init__(message)
+        self.is_timeout = is_timeout
 
 class TripleStore:
     """A class to interact with a GraphDB triple store.
@@ -34,8 +36,11 @@ class TripleStore:
         # Load environment variables
         load_dotenv()
         
+        self.query_count = 0  # Track number of queries executed
         self.endpoint = endpoint or os.getenv('GRAPHDB_URL', 'http://localhost:7200').rstrip('/')
         self.repository_id = repository_id or os.getenv('GRAPHDB_REPOSITORY_ID')
+        self.default_timeout = int(os.getenv('GRAPHDB_TIMEOUT', '10'))
+        
         if not self.repository_id:
             raise TripleStoreException("Repository ID must be provided either through constructor or GRAPHDB_REPOSITORY_ID env variable")
             
@@ -46,9 +51,13 @@ class TripleStore:
             "Content-Type": "application/x-www-form-urlencoded"
         }
         
+        # Health check before proceeding
+        # self._health_check()
+        
         # Initialize repository if needed
         self._ensure_repository_exists()
         self._ensure_data_loaded()
+        
     
     def _ensure_repository_exists(self) -> None:
         """Check if repository exists, raise exception if it doesn't."""
@@ -73,43 +82,66 @@ class TripleStore:
     def _ensure_data_loaded(self) -> None:
         """Check if dataset is loaded, upload if not."""
         try:
-            count_query = "SELECT (COUNT(*) as ?count) WHERE { ?s ?p ?o }"
-            result = self.execute_query(count_query)
-            count = int(result['results']['bindings'][0]['count']['value'])
-
-            if count <= self.MIN_TRIPLES_THRESHOLD:
+            # Simpler query that returns as soon as it finds a single triple
+            check_query = "ASK WHERE { ?s ?p ?o } LIMIT 1"
+            result = self.execute_query(check_query)
+            
+            if not result.get('boolean', False):
                 logging.info("Loading dataset into triple store")
                 self._load_dataset()
             else:
-                logging.info(f"Dataset already loaded with {count} triples")
+                logging.info("Dataset already loaded (found existing triples)")
                 
-        except Exception as e:
-            raise TripleStoreException(f"Failed to check data loading status: {str(e)}")
+        except TripleStoreException as e:
+            if e.is_timeout:
+                logging.warning(f"Timeout while checking data load status. Assuming data is loaded: {str(e)}")
+                return
+            else:
+                raise TripleStoreException(f"Failed to check data loading status: {str(e)}")
 
     def execute_query(self, query: str, timeout: Optional[int] = None) -> Dict[str, Any]:
         """Executes a SPARQL query against the configured endpoint.
         
         Args:
             query: The SPARQL query string to execute
-            timeout: Optional custom timeout for this specific query
+            timeout: Optional custom timeout in seconds (defaults to DEFAULT_TIMEOUT)
+            query_type: Optional query type for logging purposes
             
         Returns:
             Dict containing the JSON response
             
         Raises:
-            TripleStoreException: If query execution fails
+            TripleStoreException: If query execution fails or times out
         """
+        self.query_count += 1
+        current_query_id = self.query_count
+        
         try:
             encoded_query = quote(query)
             response = requests.get(
                 f"{self.repository_endpoint}?query={encoded_query}",
                 headers=self.headers,
+                timeout=timeout or self.default_timeout
             )
             response.raise_for_status()
             return response.json()
             
+        except Timeout:
+            logging.error(
+                f"Query timed out after {timeout or self.default_timeout}s:\n"
+                f"Query ID: {current_query_id}\n"
+                f"Query Index: {query}\n"
+            )
+            raise TripleStoreException(f"Query {current_query_id} timed out", is_timeout=True)
+            
         except (RequestException) as e:
-            raise TripleStoreException(f"Query execution failed: {str(e)}")
+            logging.error(
+                f"Query execution failed:\n"
+                f"Query ID: {current_query_id}\n"
+                f"Query : {query}\n"
+                f"Error: {str(e)}\n"
+            )
+            raise TripleStoreException(f"Query execution failed: {str(e)}", is_timeout=False)
 
     def _load_dataset(self) -> None:
         """Load the dataset's (train+validation) .nt files into the triple store."""
@@ -141,3 +173,16 @@ class TripleStore:
             )
             response.raise_for_status()
             logging.info(f"Uploaded {file_path.name}")
+
+    def _health_check(self) -> None:
+        """Verify GraphDB is running and responsive."""
+        try:
+            # Try a quick HEAD request first
+            response = requests.head(self.endpoint, timeout=10)
+            response.raise_for_status()
+            logging.info(f"GraphDB is running at {self.endpoint}")
+        except (RequestException, Timeout) as e:
+            raise TripleStoreException(
+                f"Health check failed: GraphDB appears to be down or unreachable at {self.endpoint}. "
+                f"Please ensure GraphDB is running and accessible. Error: {str(e)}"
+            )
