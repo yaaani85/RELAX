@@ -59,6 +59,15 @@ def evaluate(dataset: str, ranker: tuple[str, ...], output_file_path: str) -> No
     """Evaluate a query answering dataset"""
     repository_id = os.getenv("GRAPH_DB_REPO_ID", "harrypotterdev")
     
+    # Split the file path into name and extension
+    name, ext = os.path.splitext(output_file_path)
+    
+    # Modify output file path based on ranker selection
+    if set(ranker) == set(r.value for r in RankerType):
+        output_file_path = f"{name}_all_rankers{ext}"
+    else:
+        output_file_path = f"{name}_{'_'.join(ranker)}{ext}"
+    
     logging.info(f"Evaluating dataset: {dataset}")
     qe_dataset: QEDataset = QEDataset(dataset)
     

@@ -106,33 +106,48 @@ class IndegreeGivenRelationRanker(Ranker):
         self.num_entities = dataset.entity_mapper.number_of_real_entities()
         self.num_relations = dataset.relation_mapper.number_of_relation_types()
 
-        RDF_graph: HashVertexGraph[str,
-                                   str] = dataset.train_and_validation_graph
+        RDF_graph: HashVertexGraph[str, str] = dataset.train_and_validation_graph
         graph: HashVertexGraph[int, int] = convertRDF_to_ID_graph(
             RDF_graph, dataset.entity_mapper, dataset.relation_mapper)
 
+        # Initialize both indegree and outdegree frequencies
         self.frequencies_given_relation: torch.Tensor = torch.zeros((self.num_relations, self.num_entities))
+        self.outdegree_frequencies_given_relation: torch.Tensor = torch.zeros((self.num_relations, self.num_entities))
         number_of_facts_per_type: dict[int, int] = {r: 0 for r in range(self.num_relations)}
 
+        # Calculate both frequencies in one pass
         for s in graph.get_vertices():
             for p, o in graph.iterate_outgoing_edges_label_and_target(s):
-                self.frequencies_given_relation[p][o] += 1
+                self.frequencies_given_relation[p][o] += 1      # indegree
+                self.outdegree_frequencies_given_relation[p][s] += 1  # outdegree
                 number_of_facts_per_type[p] += 1
 
+        # Normalize both frequencies
         for p, number_of_facts in number_of_facts_per_type.items():
             self.frequencies_given_relation[p] /= number_of_facts
+            self.outdegree_frequencies_given_relation[p] /= number_of_facts
 
     def rank(self, query: TorchQuery) -> torch.Tensor:
-
-        scores_per_relation: list[int] = []
-        # only loop trough the tails, and check if they are a target.
-        for edge_id, tail in enumerate(query.edge_index[1]):
-            if self.dataset.entity_mapper.is_entity_target(int(tail.item())):
-
-                edge_type = int(query.edge_type[edge_id].item())
+        scores_per_relation: list[torch.Tensor] = []
+        
+        # Check both subjects and objects for targets
+        for edge_id in range(len(query.edge_type)):
+            subj = query.edge_index[0, edge_id].item()
+            obj = query.edge_index[1, edge_id].item()
+            edge_type = int(query.edge_type[edge_id].item())
+            
+            # If target is subject
+            if self.dataset.entity_mapper.is_entity_target(subj):
+                scores_per_relation.append(self.outdegree_frequencies_given_relation[edge_type].unsqueeze(1))
+                
+            # If target is object
+            if self.dataset.entity_mapper.is_entity_target(obj):
                 scores_per_relation.append(self.frequencies_given_relation[edge_type].unsqueeze(1))
-
-        scores = torch.cat(scores_per_relation, dim=1).mean(dim=1)
+        
+        if not scores_per_relation:
+            return torch.ones(self.num_entities) / self.num_entities
+            
+        scores = torch.cat(scores_per_relation, dim=1).prod(dim=1)
         return scores
 
 class RelaxedAnchorRanker:
@@ -156,7 +171,6 @@ class RelaxedAnchorRanker:
                 logging.error(f"Query failed with error: {str(e)}")
                 raise  # Re-raise the original exception to crash the program
         # Process results as before
-        print("GOT RESULTS _______________________")
         scores = torch.zeros(self.dataset.entity_mapper.number_of_real_entities())
         for binding in results.get("results", {}).get("bindings", []):
             entity = binding.get("t", {}).get("value")
@@ -332,23 +346,23 @@ class RelaxedAnchorRanker:
             return self._handle_intersection(target_edges, edge_types)
         elif len(target_edges) == 1:
             # Count incoming edges for each node
-            incoming_counts = defaultdict(int)
-            for i in range(3):
-                incoming_counts[edge_index[1, i].item()] += 1
+            #incoming_counts = defaultdict(int)
+            # for i in range(3):
+            #     incoming_counts[edge_index[1, i].item()] += 1
             
-            # If any node (except target) has 2 incoming edges, it's 2i-1p
-            has_intersection = any(count == 2 for node, count in incoming_counts.items() 
-                                 if not self.dataset.entity_mapper.is_entity_target(node))
+            # # If any node (except target) has 2 incoming edges, it's 2i-1p
+            # has_intersection = any(count == 2 for node, count in incoming_counts.items() 
+            #                      if not self.dataset.entity_mapper.is_entity_target(node))
             
-            if has_intersection:  # 2i-1p case
-                print("Detected 2i-1p pattern")
-                print(f"Edge index: {edge_index}")
-                print(f"Incoming counts: {incoming_counts}")
-                # ... rest of 2i-1p handling ...
-                return self._handle_two_i_one_p(target_edges, constants, variables, edge_index, edge_types, incoming_counts)
-            else:
-                print("Detected 3p pattern")
-                print(f"Edge index: {edge_index}")
-                print(f"Incoming counts: {incoming_counts}")
-                return self._handle_projection(target_edges, variables, edge_index, edge_types, num_edges=3)
+            # if has_intersection:  # 2i-1p case
+            #     print("Detected 2i-1p pattern")
+            #     print(f"Edge index: {edge_index}")
+            #     print(f"Incoming counts: {incoming_counts}")
+            #     # ... rest of 2i-1p handling ...
+            #     return self._handle_two_i_one_p(target_edges, constants, variables, edge_index, edge_types, incoming_counts)
+            # else:
+            # print("Detected 3p pattern")
+            # print(f"Edge index: {edge_index}")
+            # print(f"Incoming counts: {incoming_counts}")
+            return self._handle_projection(target_edges, variables, edge_index, edge_types, num_edges=3)
 

@@ -25,8 +25,6 @@ class QueryEvaluationEngine:
     def evaluate(self) -> Dict[str, Metrics]:
         """Execute the evaluation pipeline for all rankers."""
         for query_idx, query in tqdm(enumerate(self.test_queries), desc="Evaluating queries"):
-            if query_idx == 100:
-                break
             try:
                 self._process_query(query)
             except TimeoutError as e:
