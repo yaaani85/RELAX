@@ -199,29 +199,37 @@ class TripleStore:
         try:
             # Kill any process using port 7200 more aggressively
             for _ in range(3):  # Try multiple times
-                result = subprocess.run(['lsof', '-i', ':7200'], capture_output=True, text=True)
-                if not result.stdout:
-                    break
-                
-                # Get all PIDs using port 7200
-                pids = []
-                for line in result.stdout.split('\n')[1:]:  # Skip header line
-                    if line.strip():
-                        pid = line.split()[1]
-                        pids.append(pid)
-                
-                # Kill each process
-                for pid in pids:
-                    logging.info(f"Killing process {pid} using port 7200")
-                    subprocess.run(['kill', '-9', pid], check=False)
+                # Find processes using port 7200
+                for proc in psutil.process_iter(['pid', 'name', 'connections']):
+                    try:
+                        connections = proc.connections()
+                        for conn in connections:
+                            if conn.laddr.port == 7200:
+                                logging.info(f"Killing process {proc.pid} using port 7200")
+                                proc.kill()
+                    except (psutil.NoSuchProcess, psutil.AccessDenied):
+                        continue
                 
                 time.sleep(2)  # Short wait between kill attempts
+                
+                # Check if port is still in use
+                in_use = False
+                for proc in psutil.process_iter(['connections']):
+                    try:
+                        connections = proc.connections()
+                        for conn in connections:
+                            if conn.laddr.port == 7200:
+                                in_use = True
+                                break
+                    except (psutil.NoSuchProcess, psutil.AccessDenied):
+                        continue
+                
+                if not in_use:
+                    break
             
-            # Final check for port availability
-            result = subprocess.run(['lsof', '-i', ':7200'], capture_output=True, text=True)
-            if result.stdout:
+            if in_use:
                 raise TripleStoreException("Failed to free port 7200 after multiple kill attempts")
-            
+                
             logging.info("Port 7200 is free")
             
             # Start GraphDB in server-only and daemon mode
