@@ -206,7 +206,7 @@ class TripleStore:
                 # Find processes using port 7200
                 for proc in psutil.process_iter(['pid', 'name', 'connections']):
                     try:
-                        connections = proc.connections()
+                        connections = proc.net_connections()
                         for conn in connections:
                             if conn.laddr.port == 7200:
                                 logging.info(f"Killing process {proc.pid} using port 7200")
