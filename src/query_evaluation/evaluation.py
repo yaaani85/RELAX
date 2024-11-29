@@ -166,21 +166,54 @@ def score_to_rank_multi_target(
     """
     num_hard_targets = hard_targets.shape[1]
     batch_id = torch.tensor([0])
-    # scores: (batch_size, num_entities)
-    # targets: (2, nnz)
     targets = torch.cat((hard_targets, easy_targets), dim=-1)
     entity_id = targets
-    # get positive scores: shape: (nnz,)
     positive_scores = scores[batch_id, entity_id]
 
-    # get unfiltered ranks: shape: (nnz,)
+    # Print score distribution info
+    # print("\nScore distribution analysis:")
+    # print(f"Total unique scores: {scores[0].unique().shape[0]} out of {scores[0].shape[0]} entities")
+    # print(f"Score range: [{scores[0].min():.4f}, {scores[0].max():.4f}]")
+    
+    # # Print scores for hard targets
+    # print("\nScores for hard targets:")
+    # hard_scores = scores[0, hard_targets[:num_hard_targets]]
+    # print(f"Hard target scores: {hard_scores.tolist()}")
+    
+    # Get top 5 most common scores and their counts
+    # values, counts = torch.unique(scores[0], return_counts=True)
+    # sorted_idx_by_count = torch.argsort(counts, descending=True)
+    # print("\nTop 5 most common scores:")
+    # for i in range(min(5, len(values))):
+    #     val = values[sorted_idx_by_count[i]]
+    #     count = counts[sorted_idx_by_count[i]]
+    #     print(f"Score {val:.4f}: appears {count} times ({count/scores[0].shape[0]*100:.1f}% of entities)")
+        
+    # # Get 5 highest scores
+    # sorted_idx_by_value = torch.argsort(values, descending=True)
+    # print("\nTop 5 highest scores:")
+    # for i in range(min(5, len(values))):
+    #     val = values[sorted_idx_by_value[i]]
+    #     count = counts[sorted_idx_by_value[i]]
+    #     print(f"Score {val:.4f}: appears {count} times ({count/scores[0].shape[0]*100:.1f}% of entities)")
+
+    # get unfiltered ranks
     ranks = compute_ranks_from_scores(
         scores=scores[batch_id], positive_scores=positive_scores)
 
     # filter ranks
     ranks.optimistic = filter_ranks(ranks=ranks.optimistic, batch_id=batch_id)
-    ranks.pessimistic = filter_ranks(
-        ranks=ranks.pessimistic, batch_id=batch_id)
+    ranks.pessimistic = filter_ranks(ranks=ranks.pessimistic, batch_id=batch_id)
+
+    # print("\nRanks for hard targets before averaging:")
+    # print(f"Optimistic ranks: {ranks.optimistic[:num_hard_targets].tolist()}")
+    # print(f"Pessimistic ranks: {ranks.pessimistic[:num_hard_targets].tolist()}")
+    # print(f"Realistic ranks: {ranks.realistic[:num_hard_targets].tolist()}")
+    # print("-" * 50)
+
+    # Keep only hard target ranks
+    ranks.optimistic = ranks.optimistic[:num_hard_targets]
+    ranks.pessimistic = ranks.pessimistic[:num_hard_targets]
 
     # Compute metrics for hard targets only
     ranks.optimistic = ranks.optimistic[:num_hard_targets]

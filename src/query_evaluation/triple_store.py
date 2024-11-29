@@ -7,6 +7,9 @@ from pathlib import Path
 from requests.exceptions import RequestException, Timeout
 from query_evaluation.dataset import QEDataset
 import logging
+import psutil
+import subprocess
+import time
 
 class TripleStoreException(Exception):
     """Custom exception for TripleStore-related errors."""
@@ -53,6 +56,7 @@ class TripleStore:
         
         # Health check before proceeding
         # self._health_check()
+        self.ensure_server_running()
         
         # Initialize repository if needed
         self._ensure_repository_exists()
@@ -100,19 +104,7 @@ class TripleStore:
                 raise TripleStoreException(f"Failed to check data loading status: {str(e)}")
 
     def execute_query(self, query: str, timeout: Optional[int] = None) -> Dict[str, Any]:
-        """Executes a SPARQL query against the configured endpoint.
-        
-        Args:
-            query: The SPARQL query string to execute
-            timeout: Optional custom timeout in seconds (defaults to DEFAULT_TIMEOUT)
-            query_type: Optional query type for logging purposes
-            
-        Returns:
-            Dict containing the JSON response
-            
-        Raises:
-            TripleStoreException: If query execution fails or times out
-        """
+        """Executes a SPARQL query against the configured endpoint."""
         self.query_count += 1
         current_query_id = self.query_count
         
@@ -130,15 +122,18 @@ class TripleStore:
             logging.error(
                 f"Query timed out after {timeout or self.default_timeout}s:\n"
                 f"Query ID: {current_query_id}\n"
-                f"Query Index: {query}\n"
+                f"Query: {query}\n"
             )
+            # Force restart on timeout
+            self.ensure_server_running(force_restart=True)
+            # If we get here, server restarted successfully, but we still want to mark this query as timeout
             raise TripleStoreException(f"Query {current_query_id} timed out", is_timeout=True)
             
         except (RequestException) as e:
             logging.error(
                 f"Query execution failed:\n"
                 f"Query ID: {current_query_id}\n"
-                f"Query : {query}\n"
+                f"Query: {query}\n"
                 f"Error: {str(e)}\n"
             )
             raise TripleStoreException(f"Query execution failed: {str(e)}", is_timeout=False)
@@ -177,12 +172,80 @@ class TripleStore:
     def _health_check(self) -> None:
         """Verify GraphDB is running and responsive."""
         try:
-            # Try a quick HEAD request first
-            response = requests.head(self.endpoint, timeout=10)
+            repos_url = f"{self.endpoint}/repositories"
+            response = requests.get(repos_url, headers=self.headers, timeout=5)
             response.raise_for_status()
             logging.info(f"GraphDB is running at {self.endpoint}")
         except (RequestException, Timeout) as e:
             raise TripleStoreException(
                 f"Health check failed: GraphDB appears to be down or unreachable at {self.endpoint}. "
-                f"Please ensure GraphDB is running and accessible. Error: {str(e)}"
+                f"Error: {str(e)}"
             )
+
+    def ensure_server_running(self, force_restart: bool = False) -> None:
+        """Ensure GraphDB server is running, start or restart if needed."""
+        logging.info("Checking if GraphDB is running...")
+        
+        try:
+            self._health_check()
+            if force_restart:
+                logging.info("Force restart requested, restarting GraphDB...")
+            else:
+                logging.info("GraphDB is already running")
+                return
+        except TripleStoreException:
+            logging.info("GraphDB not running or unhealthy, attempting to start...")
+            
+        try:
+            # Kill any process using port 7200 more aggressively
+            for _ in range(3):  # Try multiple times
+                result = subprocess.run(['lsof', '-i', ':7200'], capture_output=True, text=True)
+                if not result.stdout:
+                    break
+                
+                # Get all PIDs using port 7200
+                pids = []
+                for line in result.stdout.split('\n')[1:]:  # Skip header line
+                    if line.strip():
+                        pid = line.split()[1]
+                        pids.append(pid)
+                
+                # Kill each process
+                for pid in pids:
+                    logging.info(f"Killing process {pid} using port 7200")
+                    subprocess.run(['kill', '-9', pid], check=False)
+                
+                time.sleep(2)  # Short wait between kill attempts
+            
+            # Final check for port availability
+            result = subprocess.run(['lsof', '-i', ':7200'], capture_output=True, text=True)
+            if result.stdout:
+                raise TripleStoreException("Failed to free port 7200 after multiple kill attempts")
+            
+            logging.info("Port 7200 is free")
+            
+            # Start GraphDB in server-only and daemon mode
+            graphdb_path = '/opt/graphdb-10.8.0/bin/graphdb'
+            cmd = [graphdb_path, '-s', '-d']
+            logging.info(f"Starting GraphDB with command: {' '.join(cmd)}")
+            subprocess.Popen(cmd,
+                            start_new_session=True,
+                            stdout=subprocess.DEVNULL,
+                            stderr=subprocess.DEVNULL)
+            
+            # Wait for server to be ready
+            max_attempts = 12  # 60 seconds total
+            for attempt in range(max_attempts):
+                try:
+                    time.sleep(5)
+                    self._health_check()
+                    logging.info("GraphDB server successfully started!")
+                    return
+                except TripleStoreException:
+                    if attempt == max_attempts - 1:
+                        raise TripleStoreException("Failed to start GraphDB server")
+                    logging.info(f"Waiting for GraphDB to start... (attempt {attempt + 1}/{max_attempts})")
+                    continue
+                    
+        except Exception as e:
+            raise TripleStoreException(f"Failed to start GraphDB server: {str(e)}")

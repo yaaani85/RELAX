@@ -49,34 +49,51 @@ def main() -> None:
     help="Path to the datasets directory",
 )
 @click.option(
+    "--query-type",
+    type=click.Choice(['1hop', '2hop', '3hop', '2i', '3i', '2i-1hop', '1hop-2i', 'all']),
+    default='all',
+    help="Specific query type to evaluate. Will look in 0qual directory.",
+    show_default=True,
+)
+@click.option(
     "--output-file-path",
     type=str,
     default="results.json",
     help="Path to save the evaluation results",
     show_default=True,
 )
-def evaluate(dataset: str, ranker: tuple[str, ...], output_file_path: str) -> None:
+@click.option(
+    "--max-queries",
+    type=int,
+    default=None,
+    help="Maximum number of queries to evaluate. Default is all queries.",
+    show_default=True,
+)
+def evaluate(dataset: str, ranker: tuple[str, ...], query_type: str, output_file_path: str, max_queries: int) -> None:
     """Evaluate a query answering dataset"""
-    repository_id = os.getenv("GRAPH_DB_REPO_ID", "harrypotterdev")
+    repository_id = dataset
     
     # Split the file path into name and extension
     name, ext = os.path.splitext(output_file_path)
     
-    # Modify output file path based on ranker selection
-    if set(ranker) == set(r.value for r in RankerType):
-        output_file_path = f"{name}_all_rankers{ext}"
-    else:
-        output_file_path = f"{name}_{'_'.join(ranker)}{ext}"
+    # Modify output file path based on selections
+    parts = [name]
+    if set(ranker) != set(r.value for r in RankerType):
+        parts.append('_'.join(ranker))
+    if query_type != 'all':
+        parts.append(query_type)
+    parts.append(repository_id)
+    output_file_path = f"{'_'.join(parts)}{ext}"
     
     logging.info(f"Evaluating dataset: {dataset}")
-    qe_dataset: QEDataset = QEDataset(dataset)
+    qe_dataset: QEDataset = QEDataset(dataset, query_type=query_type)
     
     # Initialize all requested rankers
     rankers = [get_ranker(RankerType(r), qe_dataset, repository_id) for r in ranker]
     logging.info(f"Initialized rankers: {[r.__class__.__name__ for r in rankers]}")
     
     # Create and run evaluation engine
-    engine = QueryEvaluationEngine(qe_dataset, rankers)
+    engine = QueryEvaluationEngine(qe_dataset, rankers, max_queries=max_queries)
     metrics = engine.evaluate()
     
     save_results_to_file(metrics, output_file_path)

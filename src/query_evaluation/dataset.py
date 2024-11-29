@@ -20,13 +20,15 @@ class QEDataset(GQSDataset):
     
     Args:
         dataset_name: Name of the dataset to load
+        query_type: Query type to filter test queries
         root_directory: Optional root directory path for the dataset
     """
 
-    def __init__(self, dataset_name: str, root_directory: Optional[Path] = None):
+    def __init__(self, dataset_name: str, query_type: str = 'all', root_directory: Optional[Path] = None):
         super().__init__(dataset_name, root_directory)
         self._train_val_graph: Optional[HashVertexGraph[str, str]] = None
         self._test_queries: Optional[TorchDataset[TorchQuery]] = None
+        self.query_type = query_type
 
     @property
     def train_and_validation_graph(self) -> HashVertexGraph[str, str]:
@@ -60,15 +62,15 @@ class QEDataset(GQSDataset):
             self._test_queries = self._get_test_queries()
         return self._test_queries
 
-    def _get_test_queries(self, sample: Optional[Sample] = None) -> TorchDataset[TorchQuery]:
-        """Retrieves filtered test queries based on the provided sample.
+    def _get_test_queries(self) -> TorchDataset[TorchQuery]:
+        """Retrieves filtered test queries based on the query type."""
+        if self.query_type == 'all':
+            # Default behavior: all queries
+            sample = Sample("**", "*")
+        else:
+            print(f"Filtering test queries for query type: {self.query_type}")
+            # Use query type directly as it matches directory structure
+            sample = Sample(f"**/{self.query_type}/*", "*")
         
-        Args:
-            sample: Optional Sample object to filter queries. Defaults to ("**", "*")
-        
-        Returns:
-            TorchDataset containing the filtered test queries
-        """
-        sample = sample or Sample("**", "*")
         query_set, _ = get_query_datasets(self, [], [], [sample])
         return query_set["test"]

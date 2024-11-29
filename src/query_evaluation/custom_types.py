@@ -24,6 +24,7 @@ class RankerType(str, Enum):
     OUTDEGREE = "outdegree"
     INDEGREE_RELATION = "indegree-relation"
     RELAXED_ANCHOR = "relaxed-anchor"
+    COMBINED = "combined"
 
 # Rank type constants
 RANK_OPTIMISTIC = RankType.RANK_OPTIMISTIC
@@ -35,6 +36,7 @@ INDEGREE = RankerType.INDEGREE
 OUTDEGREE = RankerType.OUTDEGREE
 INDEGREE_RELATION = RankerType.INDEGREE_RELATION
 RELAXED_ANCHOR = RankerType.RELAXED_ANCHOR
+COMBINED = RankerType.COMBINED
 
 # Tuples of valid types
 RANK_TYPES = tuple(RankType)
