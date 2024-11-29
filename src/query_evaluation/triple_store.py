@@ -43,6 +43,10 @@ class TripleStore:
         self.endpoint = endpoint or os.getenv('GRAPHDB_URL', 'http://localhost:7200').rstrip('/')
         self.repository_id = repository_id or os.getenv('GRAPHDB_REPOSITORY_ID')
         self.default_timeout = int(os.getenv('GRAPHDB_TIMEOUT', '10'))
+        self.graphdb_path = os.getenv('GRAPHDB_PATH')
+        
+        if not self.graphdb_path:
+            raise TripleStoreException("GRAPHDB_PATH must be set in environment variables")
         
         if not self.repository_id:
             raise TripleStoreException("Repository ID must be provided either through constructor or GRAPHDB_REPOSITORY_ID env variable")
@@ -232,9 +236,8 @@ class TripleStore:
                 
             logging.info("Port 7200 is free")
             
-            # Start GraphDB in server-only and daemon mode
-            graphdb_path = '/opt/graphdb-10.8.0/bin/graphdb'
-            cmd = [graphdb_path, '-s', '-d']
+            # Start GraphDB in server-only and daemon mode using path from env
+            cmd = [self.graphdb_path, '-s', '-d']
             logging.info(f"Starting GraphDB with command: {' '.join(cmd)}")
             subprocess.Popen(cmd,
                             start_new_session=True,
