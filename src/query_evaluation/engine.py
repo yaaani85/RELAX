@@ -76,7 +76,9 @@ class QueryEvaluationEngine:
         """Write per-query metrics to files for each ranker."""
         for ranker_name, aggregator in self.metric_aggregators.items():
             # Create filename based on ranker type
-            filename = f"{ranker_name}_realistic_mrr.txt"
+            directory = f"results/{self.dataset.name}/{self.dataset.query_type}"
+            os.makedirs(directory, exist_ok=True)
+            filename = f"{directory}/results_per_query_type.txt"
             
             # Write MRR values line by line
             with open(filename, 'w') as f:
