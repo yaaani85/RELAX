@@ -69,7 +69,13 @@ def main() -> None:
     help="Maximum number of queries to evaluate. Default is all queries.",
     show_default=True,
 )
-def evaluate(dataset: str, ranker: tuple[str, ...], query_type: str, output_file_path: str, max_queries: int) -> None:
+@click.option(
+    "--write-per-query-metrics",
+    is_flag=True,
+    help="Write per-query metrics to files for each ranker",
+    show_default=True,
+)
+def evaluate(dataset: str, ranker: tuple[str, ...], query_type: str, output_file_path: str, max_queries: int, write_per_query_metrics: bool) -> None:
     """Evaluate a query answering dataset"""
     repository_id = dataset
     
@@ -93,7 +99,7 @@ def evaluate(dataset: str, ranker: tuple[str, ...], query_type: str, output_file
     logging.info(f"Initialized rankers: {[r.__class__.__name__ for r in rankers]}")
     
     # Create and run evaluation engine
-    engine = QueryEvaluationEngine(qe_dataset, rankers, max_queries=max_queries)
+    engine = QueryEvaluationEngine(qe_dataset, rankers, max_queries=max_queries, write_to_file=write_per_query_metrics)
     metrics = engine.evaluate()
     
     save_results_to_file(metrics, output_file_path)

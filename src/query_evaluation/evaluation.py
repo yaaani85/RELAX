@@ -384,6 +384,8 @@ class RankingMetricAggregator(ScoreAggregator):
         }
         self._expected_ranks: List[torch.Tensor] = []
         self._expected_ranks_weights: List[Optional[torch.Tensor]] = []
+        # Add storage for per-query metrics
+        self.per_query_metrics: List[Dict[str, float]] = []
 
     @torch.no_grad()
     def process_scores_(
@@ -391,7 +393,7 @@ class RankingMetricAggregator(ScoreAggregator):
         scores: FloatTensor,
         hard_targets: LongTensor,
         easy_targets: LongTensor,
-    ) -> None:  # noqa: D102
+    ) -> None:
         if not torch.isfinite(scores).all():
             raise RuntimeError(f"Non-finite scores: {scores}")
 
@@ -401,6 +403,15 @@ class RankingMetricAggregator(ScoreAggregator):
             easy_targets=easy_targets,
             average=self.average,
         )
+        
+        # Store per-query metrics
+        rank_reciprocal = ranks.realistic.float().reciprocal()
+        mrr = float(_weighted_mean(rank_reciprocal, weight=ranks.weight).item())
+        self.per_query_metrics.append({
+            "mrr": mrr
+        })
+
+        # Continue with existing processing
         self._aggregators[RankType.RANK_OPTIMISTIC].process_ranks(
             ranks.optimistic, weight=ranks.weight)
         self._aggregators[RankType.RANK_PESSIMISTIC].process_ranks(
@@ -412,7 +423,7 @@ class RankingMetricAggregator(ScoreAggregator):
         if ranks.weight is not None:
             self._expected_ranks_weights.append(ranks.weight.detach().cpu())
 
-    def finalize(self) -> Metrics:  # noqa: D102
+    def finalize(self) -> Metrics:
         result: dict[str, float] = dict()
         for rank_type, agg in self._aggregators.items():
             print("RT", rank_type)

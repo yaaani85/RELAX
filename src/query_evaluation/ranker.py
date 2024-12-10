@@ -320,17 +320,30 @@ class RelaxedAnchorRanker:
         return sparql
 
     def _handle_intersection(self, target_edges, edge_types):
-        """Handle n-way intersection queries (2i, 3i)
+        """Handle n-way intersection queries (2i, 3i) using optimized subqueries
         2i: ?a1 -> target <- ?a2
         3i: ?a1 -> target <- ?a2 <- ?a3
         """
-        sparql = self._get_sparql_select_count(use_distinct=False)
+        sparql = "SELECT ?t ?count WHERE {\n"
         
+        # Generate subqueries
         for i in range(len(target_edges)):
             rel_uri = self._get_relation_uri(edge_types[i])
-            sparql += f"  ?a{i} {rel_uri} ?t .\n"
+            sparql += f"""
+    {{
+      SELECT ?t (COUNT(*) as ?inner{i+1}) WHERE {{
+        ?a{i} {rel_uri} ?t .
+      }} GROUP BY(?t)
+    }}"""
         
-        sparql += self._get_sparql_group_by()
+        # Bind multiplication of counts
+        sparql += "\n    BIND("
+        count_terms = [f"?inner{i+1}" for i in range(len(target_edges))]
+        sparql += "*".join(count_terms)
+        sparql += " AS ?count)\n"
+        
+        sparql += "} ORDER BY DESC(?count)"
+        
         return sparql
 
     def _handle_two_edges(self, target_edges, constants, variables, edge_index, edge_types):

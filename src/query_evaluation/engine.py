@@ -11,17 +11,19 @@ from dotenv import load_dotenv
 from tqdm import tqdm
 import logging
 import torch
+import argparse
 
 
 class QueryEvaluationEngine:
-    def __init__(self, dataset: QEDataset, rankers: List[Ranker], max_queries: int = None):
+    def __init__(self, dataset: QEDataset, rankers: List[Ranker], max_queries: int = None, write_to_file: bool = False):
         self.test_queries = dataset.test_queries
-        self.max_queries = max_queries or len(self.test_queries)  # Use all queries if max_queries is None
+        self.max_queries = max_queries or len(self.test_queries)
         self.rankers = rankers
         self.metric_aggregators = {
             ranker.__class__.__name__: RankingMetricAggregator()
             for ranker in rankers
         }
+        self.write_to_file = write_to_file
 
     def evaluate(self) -> Dict[str, Metrics]:
         """Execute the evaluation pipeline for all rankers."""
@@ -37,8 +39,15 @@ class QueryEvaluationEngine:
             except TimeoutError as e:
                 logging.warning(f"Timeout occurred while processing query {query_idx, query.edge_index, query.edge_type}: {e}")
                 continue
-        return self._finalize_results()
-    
+
+        results = self._finalize_results()
+        
+        # Write per-query metrics if requested
+        if self.write_to_file:
+            self._write_per_query_metrics()
+            
+        return results
+
     def _process_query(self, query: QueryGraphBatch) -> None:
         """Process a single query for all rankers."""
         for ranker in self.rankers:
@@ -63,9 +72,29 @@ class QueryEvaluationEngine:
             results[ranker_name] = metrics
         return results
 
+    def _write_per_query_metrics(self) -> None:
+        """Write per-query metrics to files for each ranker."""
+        for ranker_name, aggregator in self.metric_aggregators.items():
+            # Create filename based on ranker type
+            filename = f"{ranker_name}_realistic_mrr.txt"
+            
+            # Write MRR values line by line
+            with open(filename, 'w') as f:
+                for metrics in aggregator.per_query_metrics:
+                    f.write(f"{metrics['mrr']:.6f}\n")
+            
+            logging.info(f"Wrote per-query metrics to {filename}")
+
 
 if __name__ == "__main__":
     # For quick testing without CLI
+
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--write-to-file', action='store_true',
+                       help='Write per-query metrics to files')
+    # ... add other arguments as needed ...
+    
+    args = parser.parse_args()
 
     # Load environment variables
     load_dotenv()
@@ -81,5 +110,9 @@ if __name__ == "__main__":
     print(f"Using repository ID: {repository_id}")
     dataset = QEDataset(repository_id, Path("../../datasets/"))
     rankers = [get_ranker(RankerType.RELAXED_ANCHOR, dataset, repository_id)]
-    engine = QueryEvaluationEngine(dataset, rankers)
+    engine = QueryEvaluationEngine(
+        dataset, 
+        rankers,
+        write_to_file=args.write_to_file
+    )
     metrics = engine.evaluate()
