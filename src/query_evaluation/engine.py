@@ -16,6 +16,7 @@ import argparse
 
 class QueryEvaluationEngine:
     def __init__(self, dataset: QEDataset, rankers: List[Ranker], max_queries: int = None, write_to_file: bool = False):
+        self.dataset = dataset
         self.test_queries = dataset.test_queries
         self.max_queries = max_queries or len(self.test_queries)
         self.rankers = rankers
@@ -76,7 +77,7 @@ class QueryEvaluationEngine:
         """Write per-query metrics to files for each ranker."""
         for ranker_name, aggregator in self.metric_aggregators.items():
             # Create filename based on ranker type
-            directory = f"results/{self.dataset.name}/{self.dataset.query_type}"
+            directory = f"results/{self.dataset.repository_id}/{self.dataset.query_type}"
             os.makedirs(directory, exist_ok=True)
             filename = f"{directory}/results_per_query_type.txt"
             
