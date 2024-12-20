@@ -3,10 +3,10 @@
 set -e
 
 # Array of all query types
-QUERY_TYPES=("3i")
+QUERY_TYPES=("2hop" "3hop" "2i" "3i" "2i-1hop" "1hop-2i")
 
-# Dataset name
-DATASET="nellcqahard"
+# Array of datasets
+DATASETS=("nellcqahard" "fixcqahard" "icecqahard")
 
 # Ranker type (you can modify this)
 RANKER="combined"
@@ -17,20 +17,23 @@ MAX_QUERIES=1000
 # Base directory for results
 RESULTS_DIR="results"
 
-# Loop through each query type
-for query_type in "${QUERY_TYPES[@]}"
+# Loop through each dataset
+for dataset in "${DATASETS[@]}"
 do
-    echo "Evaluating query type: $query_type"
-    
-    # Create directories for results
-    mkdir -p "$RESULTS_DIR/$DATASET/$query_type"
-    mkdir -p "$RESULTS_DIR/$query_type"
-    
-    query_evaluation evaluate \
-        --dataset $DATASET \
-        --query-type $query_type \
-        --ranker $RANKER \
-        --write-per-query-metrics \
-        --max-queries $MAX_QUERIES \
-        --output-file-path "$RESULTS_DIR/$DATASET/$query_type/results_$RANKER.json"
+    # Loop through each query type
+    for query_type in "${QUERY_TYPES[@]}"
+    do
+        echo "Evaluating dataset: $dataset, query type: $query_type"
+        
+        # Create directories for results
+        mkdir -p "$RESULTS_DIR/$dataset/$query_type"
+        mkdir -p "$RESULTS_DIR/$query_type"
+        
+        query_evaluation evaluate \
+            --dataset $dataset \
+            --query-type $query_type \
+            --ranker $RANKER \
+            --write-per-query-metrics \
+            --output-file-path "$RESULTS_DIR/$dataset/$query_type/results_$RANKER.json"
+    done
 done
