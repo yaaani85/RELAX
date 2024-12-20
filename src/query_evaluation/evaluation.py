@@ -170,32 +170,7 @@ def score_to_rank_multi_target(
     entity_id = targets
     positive_scores = scores[batch_id, entity_id]
 
-    # Print score distribution info
-    # print("\nScore distribution analysis:")
-    # print(f"Total unique scores: {scores[0].unique().shape[0]} out of {scores[0].shape[0]} entities")
-    # print(f"Score range: [{scores[0].min():.4f}, {scores[0].max():.4f}]")
-    
-    # # Print scores for hard targets
-    # print("\nScores for hard targets:")
-    # hard_scores = scores[0, hard_targets[:num_hard_targets]]
-    # print(f"Hard target scores: {hard_scores.tolist()}")
-    
-    # Get top 5 most common scores and their counts
-    # values, counts = torch.unique(scores[0], return_counts=True)
-    # sorted_idx_by_count = torch.argsort(counts, descending=True)
-    # print("\nTop 5 most common scores:")
-    # for i in range(min(5, len(values))):
-    #     val = values[sorted_idx_by_count[i]]
-    #     count = counts[sorted_idx_by_count[i]]
-    #     print(f"Score {val:.4f}: appears {count} times ({count/scores[0].shape[0]*100:.1f}% of entities)")
-        
-    # # Get 5 highest scores
-    # sorted_idx_by_value = torch.argsort(values, descending=True)
-    # print("\nTop 5 highest scores:")
-    # for i in range(min(5, len(values))):
-    #     val = values[sorted_idx_by_value[i]]
-    #     count = counts[sorted_idx_by_value[i]]
-    #     print(f"Score {val:.4f}: appears {count} times ({count/scores[0].shape[0]*100:.1f}% of entities)")
+
 
     # get unfiltered ranks
     ranks = compute_ranks_from_scores(
@@ -404,12 +379,13 @@ class RankingMetricAggregator(ScoreAggregator):
             average=self.average,
         )
         
-        # Store per-query metrics
-        rank_reciprocal = ranks.realistic.float().reciprocal()
-        mrr = float(_weighted_mean(rank_reciprocal, weight=ranks.weight).item())
-        self.per_query_metrics.append({
-            "mrr": mrr
-        })
+        # Store MRR for each hard target using realistic ranks
+        for i in range(len(ranks.realistic)):
+            rank_reciprocal = ranks.realistic[i].float().reciprocal()
+            mrr = float(rank_reciprocal.item())
+            self.per_query_metrics.append({
+                "mrr": mrr
+            })
 
         # Continue with existing processing
         self._aggregators[RankType.RANK_OPTIMISTIC].process_ranks(
@@ -426,7 +402,6 @@ class RankingMetricAggregator(ScoreAggregator):
     def finalize(self) -> Metrics:
         result: dict[str, float] = dict()
         for rank_type, agg in self._aggregators.items():
-            print("RT", rank_type)
             for key, value in agg.finalize().items():
                 rank_type_str = rank_type.value  # Convert enum to string value
                 result[f"{rank_type_str}.{key}"] = value
