@@ -381,6 +381,10 @@ class RankingMetricAggregator(ScoreAggregator):
         
         # Store MRR for each hard target using realistic ranks
         rank_reciprocal = ranks.realistic.float().reciprocal()
+        
+        # Ensure rank_reciprocal is flattened/1D before processing
+        rank_reciprocal = rank_reciprocal.view(-1)  # flatten the tensor
+        
         for i in range(len(rank_reciprocal)):
             mrr = float(rank_reciprocal[i].item())  # Process one rank at a time
             self.per_query_metrics.append({
