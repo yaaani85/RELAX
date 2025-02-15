@@ -607,7 +607,14 @@ class CombinedRanker(Ranker):
             
         except Exception as e:
             logging.error(f"Primary ranker failed: {str(e)}")
-            raise
+            # Fall back to first tie breaker if available
+            if self.tie_breakers:
+                logging.info("Falling back to tie breaker scores")
+                return self.tie_breakers[0].rank(query_idx, query)
+            else:
+                # If no tie breakers, return uniform distribution
+                logging.info("No tie breakers available, returning uniform scores")
+                return torch.ones(self.dataset.entity_mapper.number_of_real_entities())
 
     def _break_ties(self, query_idx: int, query: TorchQuery, tied_indices: torch.Tensor,
                     ranks: torch.Tensor, current_rank: int) -> int:
