@@ -30,6 +30,8 @@ class QEDataset(GQSDataset):
         self._test_queries: Optional[TorchDataset[TorchQuery]] = None
         self.query_type = query_type
         self.repository_id = dataset_name
+        self.num_relations = self.relation_mapper.number_of_relation_types()
+        self.num_entities = self.entity_mapper.number_of_real_entities()
 
     @property
     def train_and_validation_graph(self) -> HashVertexGraph[str, str]:

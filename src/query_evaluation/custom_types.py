@@ -20,12 +20,17 @@ class RankType(str, Enum):
 # Ranker types
 class RankerType(str, Enum):
     """Ranker type enumeration."""
+    COOCCURRENCE = "cooccurrence"
     INDEGREE = "indegree"
     OUTDEGREE = "outdegree"
     INDEGREE_RELATION = "indegree-relation"
+    INDEGREE_RELATION_WITH_RELATION = "indegree-relation-with-relation"
     RELAXED_ANCHOR = "relaxed-anchor"
     COMBINED = "combined"
-
+    OUTDEGREE_RELATION = "outdegree-relation"
+    PRELAXED_ANCHOR = "p-relaxed-anchor"
+    CQD = "cqd"
+    HYBRID = "hybrid"
 # Rank type constants
 RANK_OPTIMISTIC = RankType.RANK_OPTIMISTIC
 RANK_PESSIMISTIC = RankType.RANK_PESSIMISTIC
@@ -37,6 +42,8 @@ OUTDEGREE = RankerType.OUTDEGREE
 INDEGREE_RELATION = RankerType.INDEGREE_RELATION
 RELAXED_ANCHOR = RankerType.RELAXED_ANCHOR
 COMBINED = RankerType.COMBINED
+CQD = RankerType.CQD
+HYBRID = RankerType.HYBRID
 
 # Tuples of valid types
 RANK_TYPES = tuple(RankType)

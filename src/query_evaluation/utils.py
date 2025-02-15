@@ -1,12 +1,36 @@
 from pathlib import Path
-from typing import Dict
-from typing import TypeVar
-
+from typing import Dict, List, TypeVar
+import os
 from gqs.mapping import RelationMapper, EntityMapper
 
+import logging
 from query_evaluation.graph.graph import HashVertexGraph
 from query_evaluation.evaluation import Metrics
-
+from query_evaluation.ranker import CombinedRanker
+from query_evaluation.factory import get_ranker
+from query_evaluation.custom_types import RankerType
+from query_evaluation.dataset import QEDataset
+def _get_output_path_suffix(
+    base_path: str,
+    ranker: str,
+    tie_breakers: tuple[str, ...],
+    query_type: str,
+    repository_id: str
+) -> str:
+    """Constructs the output file path with appropriate suffixes.
+    
+    Example: results_relaxed_anchor_ties_cooccurrence_indegree_1hop_dbpedia.json
+    """
+    name, ext = os.path.splitext(base_path)
+    parts = [name, ranker]
+    
+    if tie_breakers:
+        parts.append('ties_' + '_'.join(tie_breakers))
+    if query_type != 'all':
+        parts.append(query_type)
+    parts.append(repository_id)
+    
+    return f"{'_'.join(parts)}{ext}"
 
 def save_results_to_file(metrics: Dict[str, Metrics], output_path: str | Path) -> None:
     """
@@ -31,8 +55,6 @@ def save_results_to_file(metrics: Dict[str, Metrics], output_path: str | Path) -
     with open(output_path, 'w') as f:
         json.dump(serializable_metrics, f, indent=2)
     print(f"Results saved to {output_path}")
-
-
 
 T = TypeVar('T')
 U = TypeVar('U')

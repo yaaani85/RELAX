@@ -20,6 +20,7 @@ class QueryEvaluationEngine:
         self.test_queries = dataset.test_queries
         self.max_queries = max_queries or len(self.test_queries)
         self.rankers = rankers
+        print("QUERIES", len(self.test_queries))
         self.metric_aggregators = {
             ranker.__class__.__name__: RankingMetricAggregator()
             for ranker in rankers
@@ -28,6 +29,7 @@ class QueryEvaluationEngine:
 
     def evaluate(self) -> Dict[str, Metrics]:
         """Execute the evaluation pipeline for all rankers."""
+        # hard_answers = 0
         for query_idx, query in tqdm(
             enumerate(self.test_queries), 
             desc="Evaluating queries",
@@ -36,24 +38,24 @@ class QueryEvaluationEngine:
             if query_idx >= self.max_queries:
                 break
             try:
-                self._process_query(query)
+                self._process_query(query, query_idx)
             except TimeoutError as e:
                 logging.warning(f"Timeout occurred while processing query {query_idx, query.edge_index, query.edge_type}: {e}")
                 continue
 
         results = self._finalize_results()
-        
+        # print("HARD ANSWERS", hard_answers)
         # Write per-query metrics if requested
-        if self.write_to_file:
-            self._write_per_query_metrics()
-            
+        # if self.write_to_file:
+        # print("WRITING PER QUERY METRICS")
+        #self._write_per_query_metrics()
         return results
 
-    def _process_query(self, query: QueryGraphBatch) -> None:
+    def _process_query(self, query: QueryGraphBatch, query_idx: int) -> None:
         """Process a single query for all rankers."""
         for ranker in self.rankers:
-
-            scores = ranker.rank(query)
+            logging.debug(f"Ranking query {query_idx} with {ranker.__class__.__name__}")
+            scores = ranker.rank(query_idx, query)
             aggregator = self.metric_aggregators[ranker.__class__.__name__]
             aggregator.average = "micro"
             aggregator.process_scores_(
@@ -61,7 +63,6 @@ class QueryEvaluationEngine:
                 hard_targets=query.hard_targets.unsqueeze(0),
                 easy_targets=query.easy_targets.unsqueeze(0)
             )
-  
 
     def _finalize_results(self) -> Dict[str, Metrics]:
         """Compute final metrics for all rankers."""
@@ -76,17 +77,27 @@ class QueryEvaluationEngine:
     def _write_per_query_metrics(self) -> None:
         """Write per-query metrics to files for each ranker."""
         for ranker_name, aggregator in self.metric_aggregators.items():
-            # Create filename based on ranker type
-            directory = f"results/{self.dataset.repository_id}/{self.dataset.query_type}"
+            # Create directories
+            directory = f"results/number_of_answers/{self.dataset.repository_id}/{self.dataset.query_type}"
             os.makedirs(directory, exist_ok=True)
-            filename = f"{directory}/results_per_query_type.txt"
             
-            # Write MRR values line by line
-            with open(filename, 'w') as f:
-                for metrics in aggregator.per_query_metrics:
-                    f.write(f"{metrics['mrr']:.6f}\n")
+            # # Write MRR values (keep existing file unchanged)
+            # mrr_filename = f"{directory}/results_per_query_type.txt"
+            # with open(mrr_filename, 'w') as f:
+            #     for metrics in aggregator.per_query_metrics:
+            #         f.write(f"{metrics['mrr']:.6f}\n")
             
-            logging.info(f"Wrote per-query metrics to {filename}")
+            # Write query IDs to a separate file
+            query_id_filename = f"{directory}/query_number_of_answers.txt"
+            with open(query_id_filename, 'w') as f:
+                for idx in range(min(self.max_queries, len(self.test_queries))):
+                    # print(idx)
+                    query = self.test_queries[idx]
+                    num_answers = len(query.hard_targets)
+                    f.write(f"{idx}\t{num_answers}\n")
+            
+            # logging.info(f"Wrote per-query metrics to {mrr_filename}")
+            logging.info(f"Wrote query IDs to {query_id_filename}")
 
 
 if __name__ == "__main__":
@@ -118,4 +129,4 @@ if __name__ == "__main__":
         rankers,
         write_to_file=args.write_to_file
     )
-    metrics = engine.evaluate()
+    # metrics = engine.evaluate()

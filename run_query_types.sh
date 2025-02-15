@@ -6,13 +6,13 @@ set -e
 QUERY_TYPES=("2hop" "3hop" "2i" "3i" "2i-1hop" "1hop-2i")
 
 # Array of datasets
-DATASETS=("nellcqahard" "fixcqahard" "icecqahard")
-
+#DATASETS=("nellcqahard" "fixcqahard" "icecqahard")
+DATASETS=("nellcqa")
 # Ranker type (you can modify this)
 RANKER="combined"
 
 # Number of queries (optional, remove --max-queries if you want all)
-MAX_QUERIES=1000
+MAX_QUERIES=100
 
 # Base directory for results
 RESULTS_DIR="results"
@@ -33,7 +33,10 @@ do
             --dataset $dataset \
             --query-type $query_type \
             --ranker $RANKER \
+            --tie-breakers "indegree-relation" \
+            --tie-breakers "indegree" \
             --write-per-query-metrics \
-            --output-file-path "$RESULTS_DIR/$dataset/$query_type/results_$RANKER.json"
+            --output-file-path "$RESULTS_DIR/$dataset/$query_type/results_$RANKER.json" \
+            --max-queries $MAX_QUERIES
     done
 done

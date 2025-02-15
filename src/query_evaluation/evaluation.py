@@ -164,13 +164,20 @@ def score_to_rank_multi_target(
         A rank object comprising the filtered optimistic, realistic, pessimistic, and expected ranks, and weights in
         case macro is selected.
     """
+    # Debug prints
+    # print("\nEvaluation.py order:")
+    # if hard_targets.shape[1] > 1:
+
+    # print(f"Hard targets shape: {hard_targets.shape}")
+    # print(f"Hard target IDs: {hard_targets.tolist()}")  # Just print the whole tensor
+    # print(f"Easy target IDs: {easy_targets.tolist()}")  # Just print the whole tensor
+    
+    # Continue with existing code...
     num_hard_targets = hard_targets.shape[1]
     batch_id = torch.tensor([0])
     targets = torch.cat((hard_targets, easy_targets), dim=-1)
     entity_id = targets
     positive_scores = scores[batch_id, entity_id]
-
-
 
     # get unfiltered ranks
     ranks = compute_ranks_from_scores(
@@ -179,12 +186,6 @@ def score_to_rank_multi_target(
     # filter ranks
     ranks.optimistic = filter_ranks(ranks=ranks.optimistic, batch_id=batch_id)
     ranks.pessimistic = filter_ranks(ranks=ranks.pessimistic, batch_id=batch_id)
-
-    # print("\nRanks for hard targets before averaging:")
-    # print(f"Optimistic ranks: {ranks.optimistic[:num_hard_targets].tolist()}")
-    # print(f"Pessimistic ranks: {ranks.pessimistic[:num_hard_targets].tolist()}")
-    # print(f"Realistic ranks: {ranks.realistic[:num_hard_targets].tolist()}")
-    # print("-" * 50)
 
     # Keep only hard target ranks
     ranks.optimistic = ranks.optimistic[:num_hard_targets]
@@ -214,6 +215,10 @@ def score_to_rank_multi_target(
     expected_rank = 0.5 * (1 + 1 + expected_rank.float())
     expected_rank = expected_rank[batch_id]
     ranks.expected_rank = expected_rank
+
+    # Print rankings and MRRs
+    # print(f"Their rankings: {ranks.realistic[:num_hard_targets].tolist()}")
+    # print(f"Their MRRs: {ranks.realistic[:num_hard_targets].float().reciprocal().tolist()}")
     return ranks
 
 
@@ -379,17 +384,43 @@ class RankingMetricAggregator(ScoreAggregator):
             average=self.average,
         )
         
-        # Store MRR for each hard target using realistic ranks
-        rank_reciprocal = ranks.realistic.float().reciprocal()
+        # Get number of targets
+        num_hard_targets = hard_targets.shape[1]
+        num_easy_targets = easy_targets.shape[1]
         
-        # Ensure rank_reciprocal is flattened/1D before processing
-        rank_reciprocal = rank_reciprocal.view(-1)  # flatten the tensor
+        # Calculate per-query metrics for all rank types
+        def get_rank_metrics(rank_tensor):
+            ranks_slice = rank_tensor.flatten()[:num_hard_targets]
+            reciprocal = ranks_slice.float().reciprocal()
+            hits_at_10 = (ranks_slice <= 10).float()
+            return {
+                'ranks': [int(r) for r in ranks_slice.tolist()],  # Convert to integers
+                'mrr': float(reciprocal.mean().item()),
+                'hits@10': float(hits_at_10.mean().item()),
+                'mrrs': [round(mrr, 4) for mrr in reciprocal.tolist()]  # Round MRRs
+            }
         
-        for i in range(len(rank_reciprocal)):
-            mrr = float(rank_reciprocal[i].item())  # Process one rank at a time
-            self.per_query_metrics.append({
-                "mrr": mrr
-            })
+        opt_metrics = get_rank_metrics(ranks.optimistic)
+        pes_metrics = get_rank_metrics(ranks.pessimistic)
+        real_metrics = get_rank_metrics(ranks.realistic)
+        
+        # Log per-query stats with cleaner formatting
+        logging.debug("\n" + "="*50)
+        logging.debug(f"Query Statistics:")
+        logging.debug(f"Targets: {num_hard_targets} hard, {num_easy_targets} easy")
+        logging.debug("-"*50)
+        
+        for name, metrics in [
+            ("Optimistic", opt_metrics),
+            ("Pessimistic", pes_metrics),
+            ("Realistic", real_metrics)
+        ]:
+            logging.debug(f"{name}:")
+            logging.debug(f"  Ranks:    {metrics['ranks']}")
+            logging.debug(f"  MRR:      {metrics['mrr']:.4f}")
+            logging.debug(f"  Hits@10:  {metrics['hits@10']:.4f}")
+            logging.debug(f"  Per-target MRRs: {metrics['mrrs']}")
+            logging.debug("-"*50)
 
         # Continue with existing processing
         self._aggregators[RankType.RANK_OPTIMISTIC].process_ranks(
