@@ -28,7 +28,7 @@ class Ranker(ABC):
         self.triple_store = triple_store
 
     @abstractmethod
-    def rank(self, query_idx: int, query: TorchQuery) -> torch.Tensor:
+    def rank(self, query_idx: int, query: TorchQuery, return_intermediate_entities: bool = False) -> torch.Tensor:
         """Rank entities based on the given query.
         
         Args:
@@ -191,7 +191,7 @@ class RelaxedAnchorRanker:
         self.triple_store = triple_store
 
     # Public methods first
-    def rank(self, query_idx: int, query: TorchQuery) -> Tuple[torch.Tensor, Dict]:
+    def rank(self, query_idx: int, query: TorchQuery, return_intermediate_entities: bool = False) -> Tuple[torch.Tensor, Dict]:
         sparql_query = self._build_relaxed_sparql_query(query)
         results = self.triple_store.execute_query(sparql_query)
         
@@ -215,8 +215,11 @@ class RelaxedAnchorRanker:
         # Set final scores from accumulated counts
         for entity_id, total_count in target_counts.items():
             scores[entity_id] = total_count
-            
-        #return scores, {'intermediate_entities': list(intermediate_entities)}
+
+        # print(f"Num unique scores: {len(torch.unique(scores))}")
+        # print(f" Non-zero scores: {len(scores[scores > 0])}")
+        if return_intermediate_entities:
+            return scores, {'intermediate_entities': list(intermediate_entities)}
         return scores
     # Private methods after
     def _build_relaxed_sparql_query(self, query: TorchQuery) -> Optional[str]:
@@ -384,8 +387,6 @@ class RelaxedAnchorRanker:
         sparql += "}\n"  # Line break after closing brace
         sparql += "GROUP BY ?t ?v1\n"  # Line break after GROUP BY
         sparql += "ORDER BY DESC(?count)"  # No line break at end
-        # print(f"Generated SPARQL query:\n{sparql}")  # Let's see the full query
-        # exit()Vk
         return sparql
 
     def _handle_two_i_one_p(self, target_edges, constants, variables, edge_index, edge_types):
@@ -463,7 +464,7 @@ class RelaxedAnchorRanker:
             entity_id: The internal ID of the entity
             
         Returns:
-            The full URI string wrapped in < > for SPARQL
+            Thge full URI string wrapped in < > for SPARQL
         """
         # Get entity URI from mapper
         entity_uri = self.dataset.entity_mapper.reverse_lookup(entity_id)
@@ -674,7 +675,6 @@ class CombinedRanker(Ranker):
         """Returns unique scores in descending order."""
         unique_scores = torch.unique(scores)
         return torch.sort(unique_scores, descending=True)[0]
-
     def _get_tied_indices(self, scores: torch.Tensor, score: float) -> torch.Tensor:
         """Returns indices of entities that have the given score."""
         return torch.where(scores == score)[0]
@@ -689,20 +689,21 @@ class CQDRanker(Ranker):
         self.total_duplicates = 0
     def rank(self, query_idx: int, query: TorchQuery, relaxed_targets: List[int] = None) -> torch.Tensor:
         cqd_scores = self.cqd.get_scores_for_id(query_idx, relaxed_targets)
-        print(f"CQD scores: {cqd_scores}")
         self.total_duplicates += len(cqd_scores) - len(set(cqd_scores))
-        print(f"Total duplicates: {self.total_duplicates}")
         return cqd_scores
 
 class HybridRanker(Ranker):
     def __init__(self, dataset: QEDataset, primary_ranker: Ranker, tie_breakers: Ranker):
         super().__init__(dataset)
-        self.primary_ranker = primary_ranker
-        self.tie_breakers = tie_breakers[0]
+        self.primary_ranker = primary_ranker  # Relaxed Anchor
+        self.tie_breakers = tie_breakers[0]   # CQD
         self.total_duplicates = 0
+        self.total_filtered_targets = 0
+        self.total_hard_targets = 0
+
     def rank(self, query_idx: int, query: TorchQuery) -> torch.Tensor:
         # Get scores and intermediate entities from Relaxed Anchor
-        scores, intermediate_info = self.primary_ranker.rank(query_idx, query)
+        scores, intermediate_info = self.primary_ranker.rank(query_idx, query, return_intermediate_entities=True)
         # Use CQD with these intermediate entities
         #print(f"Intermediate entities: {intermediate_info['intermediate_entities']}")
         if intermediate_info['intermediate_entities']:
@@ -712,7 +713,6 @@ class HybridRanker(Ranker):
                 relaxed_targets=intermediate_info['intermediate_entities']
             )
             self.total_duplicates += len(cqd_scores) - len(set(cqd_scores))
-            print(f"Total duplicates: {self.total_duplicates}")
             return cqd_scores
         print("No intermediates found")
         return scores  # Fallback to Relaxed Anchor scores if no intermediates found

@@ -34,7 +34,9 @@ class QueryEvaluationEngine:
             enumerate(self.test_queries), 
             desc="Evaluating queries",
             total=min(self.max_queries, len(self.test_queries))
-        ):
+        ): 
+            # if queryidx != 0 and query_idx != 4:
+            #     continue
             if query_idx >= self.max_queries:
                 break
             try:
