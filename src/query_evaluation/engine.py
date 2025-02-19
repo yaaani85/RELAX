@@ -20,7 +20,6 @@ class QueryEvaluationEngine:
         self.test_queries = dataset.test_queries
         self.max_queries = max_queries or len(self.test_queries)
         self.rankers = rankers
-        print("QUERIES", len(self.test_queries))
         self.metric_aggregators = {
             ranker.__class__.__name__: RankingMetricAggregator()
             for ranker in rankers
@@ -50,7 +49,7 @@ class QueryEvaluationEngine:
         # Write per-query metrics if requested
         # if self.write_to_file:
         # print("WRITING PER QUERY METRICS")
-        #self._write_per_query_metrics()
+        self._write_per_query_metrics()
         return results
 
     def _process_query(self, query: QueryGraphBatch, query_idx: int) -> None:
@@ -72,7 +71,6 @@ class QueryEvaluationEngine:
         for ranker_name, aggregator in self.metric_aggregators.items():
             metrics: Metrics = aggregator.finalize()
             print(f"\nResults for {ranker_name}:")
-            print(metrics)
             results[ranker_name] = metrics
         return results
 
@@ -84,10 +82,10 @@ class QueryEvaluationEngine:
             os.makedirs(directory, exist_ok=True)
             
             # # Write MRR values (keep existing file unchanged)
-            # mrr_filename = f"{directory}/results_per_query_type.txt"
-            # with open(mrr_filename, 'w') as f:
-            #     for metrics in aggregator.per_query_metrics:
-            #         f.write(f"{metrics['mrr']:.6f}\n")
+            mrr_filename = f"{directory}/results_per_query_type.txt"
+            with open(mrr_filename, 'w') as f:
+                 for metrics in aggregator.per_query_metrics:
+                    f.write(f"{metrics['mrr']:.6f}\n")
             
             # Write query IDs to a separate file
             query_id_filename = f"{directory}/query_number_of_answers.txt"

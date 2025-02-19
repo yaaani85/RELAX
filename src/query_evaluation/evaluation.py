@@ -3,7 +3,7 @@ from __future__ import annotations
 import dataclasses
 import logging
 from abc import abstractmethod
-from typing import Collection, List, Mapping, MutableMapping, Optional, Tuple, Union, cast
+from typing import Collection, List, Mapping, MutableMapping, Optional, Tuple, Union, cast, Dict
 
 import numpy
 import pandas
@@ -159,7 +159,6 @@ def score_to_rank_multi_target(scores: FloatTensor, hard_targets: LongTensor, ea
     # Then slice to hard targets
     ranks.optimistic = ranks.optimistic[:hard_targets.shape[1]]
     ranks.pessimistic = ranks.pessimistic[:hard_targets.shape[1]]
-
     # Compute metrics for hard targets only
 
     # Compute expected rank with hard answers only
@@ -248,13 +247,18 @@ class _RankingMetricAggregator:
     def process_ranks(self, ranks: torch.Tensor, weight: Optional[torch.Tensor]) -> None:
         """Process a tensor of ranks, with optional weights."""
         assert (ranks > 0).all()
-        self._num_queries += 1  # Increment query counter
+        self._num_queries += 1
+        
+        # Calculate MRR for each hard answer in this query
+        mrr_per_answer = ranks.float().reciprocal()
+        query_mrr = mrr_per_answer.mean().item()
+
         self._data.append((
             ranks.shape[0],  # number of targets in this query
-            _weighted_mean(ranks, weight=weight).item(),
-            _weighted_mean(ranks.float().reciprocal(), weight=weight).item(),
+            ranks.float().mean().item(),  # mean rank - convert to float first
+            query_mrr,  # mean of individual MRRs
             *(
-                _weighted_mean(ranks <= k, weight=weight).item()
+                (ranks <= k).float().mean().item()
                 for k in self.ks
             ),
         ))
@@ -310,7 +314,8 @@ class RankingMetricAggregator(ScoreAggregator):
         }
         self._expected_ranks: List[torch.Tensor] = []
         self._expected_ranks_weights: List[Optional[torch.Tensor]] = []
-
+        self.per_query_metrics: List[Dict[str, float]] = []
+        
     @torch.no_grad()
     def process_scores_(
         self,
@@ -326,6 +331,14 @@ class RankingMetricAggregator(ScoreAggregator):
             hard_targets=hard_targets,
             easy_targets=easy_targets,
         )
+
+        rank_reciprocal = ranks.realistic.float().reciprocal()
+        for i in range(len(rank_reciprocal)):
+            mrr = float(rank_reciprocal[i].item())  # Process one rank at a time
+            self.per_query_metrics.append({
+                "mrr": mrr
+            })
+
         self._aggregators[RANK_OPTIMISTIC].process_ranks(
             ranks.optimistic, weight=ranks.weight)
         self._aggregators[RANK_PESSIMISTIC].process_ranks(

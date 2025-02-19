@@ -92,6 +92,7 @@ class CQDWrapper:
         
     def _init_model(self, dataset: QEDataset):
         """Initialize and load CQD model"""
+     
         model = self.CQD(
             dataset.num_entities,
             dataset.num_relations,
@@ -101,16 +102,15 @@ class CQDWrapper:
             query_name_dict=query_name_dict,
             method='discrete',
             t_norm_name="prod",
-            negation_name="None",
+            negation_name="standard",
             k=self.query_type_k[dataset.query_type],
-            do_sigmoid=True,
-            do_normalize=True,
+            do_sigmoid=False,
+            do_normalize=False,
             use_cuda=torch.cuda.is_available(),
             filters={},
             max_norm=1.0,
             max_k=512
         )
-        
         # Load weights
         model_path = os.path.join(self.cqd_path, "models", dataset.name, "checkpoint")
         checkpoint = torch.load(model_path, 

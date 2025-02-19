@@ -705,14 +705,19 @@ class HybridRanker(Ranker):
         # Get scores and intermediate entities from Relaxed Anchor
         scores, intermediate_info = self.primary_ranker.rank(query_idx, query, return_intermediate_entities=True)
         # Use CQD with these intermediate entities
+        scores = scores / torch.sum(scores + 1e-10)
         #print(f"Intermediate entities: {intermediate_info['intermediate_entities']}")
         if intermediate_info['intermediate_entities']:
             cqd_scores = self.tie_breakers.rank(
                 query_idx, 
                 query, 
                 relaxed_targets=intermediate_info['intermediate_entities']
+               # relaxed_targets=None
             )
             self.total_duplicates += len(cqd_scores) - len(set(cqd_scores))
+            #anchor_mask = (scores == 0)
+            
+
             return cqd_scores
         print("No intermediates found")
         return scores  # Fallback to Relaxed Anchor scores if no intermediates found
