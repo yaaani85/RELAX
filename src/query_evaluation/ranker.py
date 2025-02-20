@@ -688,6 +688,7 @@ class CQDRanker(Ranker):
         self.cqd = CQDWrapper(dataset)
         self.total_duplicates = 0
     def rank(self, query_idx: int, query: TorchQuery, relaxed_targets: List[int] = None) -> torch.Tensor:
+        print(f"CQD ranker called with query_idx: {query_idx, relaxed_targets}")
         cqd_scores = self.cqd.get_scores_for_id(query_idx, relaxed_targets)
         self.total_duplicates += len(cqd_scores) - len(set(cqd_scores))
         return cqd_scores

@@ -47,11 +47,11 @@ class CQDWrapper:
         
         self.query_type_converter = {
             "2hop": "2p", "3hop": "3p", "2i": "2i", "3i": "3i", 
-            "ip": "ip", "pi": "pi", "2u": "2u", "up": "up"
+            "1hop-2i": "pi", "2i-1hop": "ip", "2u": "2u", "up": "up"
         }
         self.query_type_k = {
             "2hop": 32, "3hop": 2, "2i": 2, "3i": 2,
-            "ip": 256, "pi": 512, "2u": 512, "up": 512
+            "1hop-2i": 256, "2i-1hop": 256, "2u": 512, "up": 512
         }
         
         # Load test data
@@ -125,16 +125,41 @@ class CQDWrapper:
         
     def get_scores_for_id(self, query_id: str, intermediate_targets: List[int] = None) -> torch.Tensor:
         """Get scores for a specific query ID with optional intermediate targets"""
-        # Get the query directly from test_queries using the query structure
+        print(self.query_structure)
         query = self.test_queries[self.query_structure][query_id]
+        print(f"Original query: {query}")  # Debug print
         
         # Prepare batch dictionaries
         batch_queries_dict = defaultdict(list)
         batch_idxs_dict = defaultdict(list)
         
-        # Convert query tuple to list of integers
-        query_list = [query[0]]  # Add entity
-        query_list.extend(query[1])  # Add relations
+        # Handle different query structures
+        if isinstance(query[0], tuple):
+            query_list = []
+            if isinstance(query[0][0], tuple):  # This is an ip query (2i-1hop)
+                # First handle the two intersection parts
+                for part in query[0]:
+                    query_list.append(part[0])  # Add entity
+                    query_list.append(part[1][0])  # Add relation
+                # Then add the final relation
+                query_list.append(query[1][0])  # Add final relation
+            elif len(query[0][1]) > 1:  # This is a pi query (1hop-2i)
+                # First part: entity and two relations
+                query_list.append(query[0][0])  # First entity
+                query_list.extend(query[0][1])  # Two relations
+                # Second part: entity and one relation
+                query_list.append(query[1][0])  # Second entity
+                query_list.append(query[1][1][0])  # One relation
+            else:  # Regular intersection queries (2i, 3i)
+                for part in query:
+                    query_list.append(part[0])  # Add entity
+                    query_list.append(part[1][0])  # Add relation
+        else:
+            # Original handling for path queries
+            query_list = [query[0]]  # Add entity
+            query_list.extend(query[1])  # Add relations
+        
+        print(f"Flattened query: {query_list}")  # Debug print
         
         # Add query to batch
         batch_queries_dict[self.query_structure].append(query_list)
