@@ -117,7 +117,6 @@ class CQDWrapper:
                               map_location='cpu' if not torch.cuda.is_available() else None)
         model.load_state_dict(checkpoint['model_state_dict'])
         model.eval()
-        print("model loaded") 
         if torch.cuda.is_available():
             model = model.cuda()
             
@@ -125,9 +124,7 @@ class CQDWrapper:
         
     def get_scores_for_id(self, query_id: str, intermediate_targets: List[int] = None) -> torch.Tensor:
         """Get scores for a specific query ID with optional intermediate targets"""
-        print(self.query_structure)
         query = self.test_queries[self.query_structure][query_id]
-        print(f"Original query: {query}")  # Debug print
         
         # Prepare batch dictionaries
         batch_queries_dict = defaultdict(list)

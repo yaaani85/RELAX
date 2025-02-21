@@ -82,7 +82,7 @@ class QueryEvaluationEngine:
             os.makedirs(directory, exist_ok=True)
             
             # # Write MRR values (keep existing file unchanged)
-            mrr_filename = f"{directory}/results_per_query_type.txt"
+            mrr_filename = f"{directory}/{ranker_name}_per_query_type.txt"
             with open(mrr_filename, 'w') as f:
                  for metrics in aggregator.per_query_metrics:
                     f.write(f"{metrics['mrr']:.6f}\n")
