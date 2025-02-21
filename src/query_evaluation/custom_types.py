@@ -30,6 +30,7 @@ class RankerType(str, Enum):
     OUTDEGREE_RELATION = "outdegree-relation"
     PRELAXED_ANCHOR = "p-relaxed-anchor"
     CQD = "cqd"
+    RELATION_CO = "relation-co"
     HYBRID = "hybrid"
 # Rank type constants
 RANK_OPTIMISTIC = RankType.RANK_OPTIMISTIC
@@ -44,7 +45,7 @@ RELAXED_ANCHOR = RankerType.RELAXED_ANCHOR
 COMBINED = RankerType.COMBINED
 CQD = RankerType.CQD
 HYBRID = RankerType.HYBRID
-
+RELATION_CO = RankerType.RELATION_CO
 # Tuples of valid types
 RANK_TYPES = tuple(RankType)
 RANKER_TYPES = tuple(RankerType)

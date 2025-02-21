@@ -156,7 +156,6 @@ class CQDWrapper:
             query_list = [query[0]]  # Add entity
             query_list.extend(query[1])  # Add relations
         
-        print(f"Flattened query: {query_list}")  # Debug print
         
         # Add query to batch
         batch_queries_dict[self.query_structure].append(query_list)

@@ -34,8 +34,6 @@ class QueryEvaluationEngine:
             desc="Evaluating queries",
             total=min(self.max_queries, len(self.test_queries))
         ): 
-            # if queryidx != 0 and query_idx != 4:
-            #     continue
             if query_idx >= self.max_queries:
                 break
             try:
@@ -70,7 +68,7 @@ class QueryEvaluationEngine:
         results = {}
         for ranker_name, aggregator in self.metric_aggregators.items():
             metrics: Metrics = aggregator.finalize()
-            print(f"\nResults for {ranker_name}:")
+            print(f"\nResults for {ranker_name}: {metrics}")
             results[ranker_name] = metrics
         return results
 

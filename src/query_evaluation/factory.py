@@ -4,7 +4,7 @@ import sys
 
 from query_evaluation.custom_types import RankerType
 from query_evaluation.dataset import QEDataset
-from query_evaluation.ranker import Ranker, CQDRanker,HybridRanker, InDegreeRanker, OutDegreeRanker,OutDegreeGivenRelationRanker, IndegreeGivenRelationRanker, RelaxedAnchorRanker, CombinedRanker 
+from query_evaluation.ranker import Ranker, CQDRanker,HybridRanker, InDegreeRanker, RelationCooccurrenceRanker, OutDegreeRanker,OutDegreeGivenRelationRanker, IndegreeGivenRelationRanker, RelaxedAnchorRanker, CombinedRanker 
 from query_evaluation.triple_store import TripleStore, TripleStoreException
 
 def get_ranker(
@@ -70,6 +70,8 @@ def get_ranker(
             RankerType.OUTDEGREE_RELATION: OutDegreeGivenRelationRanker,
             RankerType.CQD: CQDRanker,
             RankerType.HYBRID: HybridRanker,
+
+            RankerType.RELATION_CO: RelationCooccurrenceRanker,
         }
         
         ranker_class = rankers.get(ranker_type)

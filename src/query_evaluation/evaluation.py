@@ -97,7 +97,7 @@ class _Ranks:
 def compute_ranks_from_scores(scores: FloatTensor, positive_scores: FloatTensor, easy_targets: LongTensor) -> _Ranks:
     """Compute ranks from scores."""
     # First filter out easy targets
-    filtered_scores = scores.clone()
+    filtered_scores = scores.clone().float()
     filtered_scores[easy_targets] = -float('inf')
     
     # Debug score distribution for first target (10030)
