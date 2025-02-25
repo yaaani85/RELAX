@@ -378,17 +378,13 @@ class RelaxedAnchorRanker:
         if len(target_edges) == 2:
             return self._handle_intersection(target_edges, edge_types)
         
-        # 2p case - match original EXACTLY but add v1
-        self.anchor = self._get_entity_uri(edge_index[0, 0].item())
         rel1_uri = self._get_relation_uri(edge_types[0])
         rel2_uri = self._get_relation_uri(edge_types[1])
         
         sparql = self._get_sparql_select_count(use_distinct=False)
         sparql += f"  ?a {rel1_uri} ?v1 .\n"
         sparql += f"  ?v1 {rel2_uri} ?t .\n"
-        sparql += "}\n"  # Line break after closing brace
-        sparql += "GROUP BY ?t ?v1\n"  # Line break after GROUP BY
-        sparql += "ORDER BY DESC(?count)"  # No line break at end
+        sparql += self._get_sparql_group_by()
         return sparql
 
     def _handle_two_i_one_p(self, target_edges, constants, variables, edge_index, edge_types):
@@ -589,7 +585,6 @@ class CombinedRanker(Ranker):
             
         except Exception as e:
             logging.error(f"Primary ranker failed: {str(e)}")
-            raise e
             if self.tie_breakers:
                 return self.tie_breakers[0].rank(query_idx, query)
             return torch.ones(self.dataset.entity_mapper.number_of_real_entities())

@@ -710,3 +710,4 @@ class KGReasoning(nn.Module):
             mrr_file.close()
 
         return metrics
+
