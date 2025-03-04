@@ -597,24 +597,31 @@ class CombinedRanker(Ranker):
             if len(remaining_ties) <= 1:
                 break
             
-            tiebreaker_scores = tie_breaker.rank(query_idx, query)
-            tied_scores = tiebreaker_scores[remaining_ties]
+            # Group entities by their current ranks
+            current_rank_groups = defaultdict(list)
+            for idx in remaining_ties:
+                current_rank_groups[ranks[idx].item()].append(idx)
             
-            # Group entities by their scores
-            unique_scores = torch.unique(tied_scores)
-            for score in unique_scores:
-                # Find all entities with this score
-                same_score_mask = tied_scores == score
-                entities_with_score = remaining_ties[same_score_mask]
-                
-                if len(entities_with_score) > 0:
-                    # All entities with same score get same rank
-                    # Rank = current_rank + number of better scores
-                    better_scores = (tied_scores > score).sum()
-                    ranks[entities_with_score] = current_rank + better_scores
+            # Break ties within each rank group
+            for rank, group_indices in current_rank_groups.items():
+                if len(group_indices) <= 1:
+                    continue
                     
-            # Debug for target 3868
-        
+                group_indices = torch.tensor(group_indices)
+                tiebreaker_scores = tie_breaker.rank(query_idx, query)
+                group_scores = tiebreaker_scores[group_indices]
+                
+                # Sort indices within this group by their tiebreaker scores
+                sorted_group_indices = group_indices[torch.argsort(group_scores, descending=True)]
+                
+                # Assign consecutive ranks starting from the group's current rank
+                for i, idx in enumerate(sorted_group_indices):
+                    ranks[idx] = rank + i
+                    
+            # Update remaining ties for next tie breaker
+            remaining_ties = torch.tensor([idx for group in current_rank_groups.values() 
+                                        for idx in group if len(group) > 1])
+                
         return ranks
 
     def _ranks_to_scores(self, ranks: torch.Tensor) -> torch.Tensor:

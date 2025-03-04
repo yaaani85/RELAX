@@ -37,7 +37,9 @@ class QueryEvaluationEngine:
             if query_idx >= self.max_queries:
                 break
             try:
+                
                 self._process_query(query, query_idx)
+
             except TimeoutError as e:
                 logging.warning(f"Timeout occurred while processing query {query_idx, query.edge_index, query.edge_type}: {e}")
                 continue
