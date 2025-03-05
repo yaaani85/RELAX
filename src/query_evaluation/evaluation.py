@@ -279,7 +279,6 @@ class RankingMetricAggregator(ScoreAggregator):
     def _store_ranks(self, query: QueryGraphBatch, ranks: torch.Tensor) -> None:
         key = get_key_for_query(query)
         self.ranks_dict[key] = ranks.tolist()
-        print(f"Stored ranks for query {key}: {ranks.tolist()}")
         
     @torch.no_grad()
     def process_scores_(
