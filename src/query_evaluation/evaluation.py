@@ -3,70 +3,25 @@ from __future__ import annotations
 import dataclasses
 import logging
 from abc import abstractmethod
-from typing import Collection, List, Mapping, MutableMapping, Optional, Tuple, Union, cast, Dict
-
-import numpy
-import pandas
-import torch
 from query_evaluation.custom_types import RANK_OPTIMISTIC, RANK_PESSIMISTIC, RANK_REALISTIC, RANK_TYPES
 from tqdm.auto import tqdm
-
 from gqs.loader import QueryGraphBatch
+from query_evaluation.utils import get_key_for_query
 # from .data.mapping import get_entity_mapper
 from query_evaluation.custom_types import FloatTensor, LongTensor
+import torch
+import pandas
+from query_evaluation.metrics import Metrics
+from typing import Collection, List, Mapping, MutableMapping, Optional, Tuple, Union, cast, Dict
+import numpy
 
 __all__ = [
-    "RankingMetricAggregator",
-    "Metrics"
-]
+    "RankingMetricAggregator"]
 
 logger = logging.getLogger(__name__)
 
 MICRO_AVERAGE = "micro"
 MACRO_AVERAGE = "macro"
-
-@dataclasses.dataclass
-class Metrics:
-    def __init__(self, metrics: dict[str, float]) -> None:
-        self.metrics = metrics
-
-    def to_dict(self) -> dict[str, float]:
-        """Convert metrics to a dictionary format."""
-        return self.metrics
-
-    def __repr__(self) -> str:
-        """Return string representation for debugging."""
-        return self.__str__()
-
-    def __str__(self):
-        # Group metrics by their prefix (everything before the dot)
-        grouped_metrics = {}
-        max_length = 0
-        
-        for key, value in self.metrics.items():
-            if "." in key:
-                prefix, metric = key.split(".")
-                if prefix not in grouped_metrics:
-                    grouped_metrics[prefix] = {}
-                grouped_metrics[prefix][metric] = value
-                max_length = max(max_length, len(metric))
-            else:
-                # Handle metrics without a prefix
-                if "general" not in grouped_metrics:
-                    grouped_metrics["general"] = {}
-                grouped_metrics["general"][key] = value
-                max_length = max(max_length, len(key))
-
-        # Format the output
-        result = []
-        for group_name, group_metrics in grouped_metrics.items():
-            result.append(f"\n{group_name}:")
-            for metric, value in group_metrics.items():
-                padding = " " * (max_length - len(metric))
-                result.append(f"\t{metric}{padding} = {value}")
-
-        return "\n".join(result)
-
 
 @dataclasses.dataclass
 class _Ranks:
@@ -79,6 +34,9 @@ class _Ranks:
 
     #: The expected rank
     expected_rank: Optional[FloatTensor] = None
+
+    # Complete ranking for analysis
+    ranking: Optional[FloatTensor] = None
 
     # weight
     weight: Optional[FloatTensor] = None
@@ -104,8 +62,10 @@ def compute_ranks_from_scores(scores: FloatTensor, positive_scores: FloatTensor,
     
     best_rank = 1 + (filtered_scores.unsqueeze(1) > positive_scores).sum(dim=0)
     worst_rank = (filtered_scores.unsqueeze(1) >= positive_scores).sum(dim=0)
+
+    ranking = torch.argsort(filtered_scores, descending=True)
     
-    return _Ranks(optimistic=best_rank, pessimistic=worst_rank)
+    return _Ranks(optimistic=best_rank, pessimistic=worst_rank, ranking=ranking)
 
 
 def filter_ranks(
@@ -155,12 +115,11 @@ def score_to_rank_multi_target(scores: FloatTensor, hard_targets: LongTensor, ea
     # First filter using all ranks
     ranks.optimistic = filter_ranks(ranks=ranks.optimistic, batch_id=torch.zeros_like(ranks.optimistic))
     ranks.pessimistic = filter_ranks(ranks=ranks.pessimistic, batch_id=torch.zeros_like(ranks.pessimistic))
-
     # Then slice to hard targets
+    ranks.optimistic_full = ranks.optimistic
     ranks.optimistic = ranks.optimistic[:hard_targets.shape[1]]
     ranks.pessimistic = ranks.pessimistic[:hard_targets.shape[1]]
     # Compute metrics for hard targets only
-
     # Compute expected rank with hard answers only
     batch_id = batch_id[:hard_targets.shape[1]]
 
@@ -315,10 +274,17 @@ class RankingMetricAggregator(ScoreAggregator):
         self._expected_ranks: List[torch.Tensor] = []
         self._expected_ranks_weights: List[Optional[torch.Tensor]] = []
         self.per_query_metrics: List[Dict[str, float]] = []
+        self.ranks_dict: Dict[str, List[float]] = {}
+
+    def _store_ranks(self, query: QueryGraphBatch, ranks: torch.Tensor) -> None:
+        key = get_key_for_query(query)
+        self.ranks_dict[key] = ranks.tolist()
+        print(f"Stored ranks for query {key}: {ranks.tolist()}")
         
     @torch.no_grad()
     def process_scores_(
         self,
+        query: QueryGraphBatch,
         scores: FloatTensor,
         hard_targets: LongTensor,
         easy_targets: LongTensor,
@@ -333,11 +299,8 @@ class RankingMetricAggregator(ScoreAggregator):
         )
 
         rank_reciprocal = ranks.realistic.float().reciprocal()
-        for i in range(len(rank_reciprocal)):
-            mrr = float(rank_reciprocal[i].item())  # Process one rank at a time
-            self.per_query_metrics.append({
-                "mrr": mrr
-            })
+
+        self._store_ranks(query, ranks.ranking)
 
         self._aggregators[RANK_OPTIMISTIC].process_ranks(
             ranks.optimistic, weight=ranks.weight)

@@ -5,11 +5,15 @@ from gqs.mapping import RelationMapper, EntityMapper
 
 import logging
 from query_evaluation.graph.graph import HashVertexGraph
-from query_evaluation.evaluation import Metrics
+from query_evaluation.metrics import Metrics
 from query_evaluation.ranker import CombinedRanker
 from query_evaluation.factory import get_ranker
 from query_evaluation.custom_types import RankerType
 from query_evaluation.dataset import QEDataset
+from gqs.query_representation.torch import TorchQuery
+
+
+
 def _get_output_path_suffix(
     base_path: str,
     ranker: str,
@@ -96,3 +100,53 @@ def convert_rdf_to_id_graph(
         return converted
     except Exception as e:
         raise RuntimeError(f"Failed to convert RDF graph: {str(e)}")
+
+def get_key_for_query(query: TorchQuery) -> None:
+    """Store scores based on query type patterns"""
+    edge_index = query.edge_index
+    edge_type = query.edge_type
+    
+    # For 1p pattern: (e, (r,))
+    if len(edge_type) == 1:
+        start_entity = edge_index[0,0].item()
+        relations = tuple(r.item() for r in edge_type)
+        key = (start_entity, relations)
+        
+    # For 2p pattern: (e, (r,r))
+    elif len(edge_type) == 2 and edge_index[0,0].item() != edge_index[0,1].item():
+        start_entity = edge_index[0,0].item()
+        relations = tuple(r.item() for r in edge_type)
+        key = (start_entity, relations)
+        
+    # For 3p pattern: (e, (r,r,r))
+    elif len(edge_type) == 3 and len(set(edge_index[0].tolist())) == 1:
+        start_entity = edge_index[0,0].item()
+        relations = tuple(r.item() for r in edge_type)
+        key = (start_entity, relations)
+        
+    # For 2i pattern: ((e, (r,)), (e, (r,)))
+    elif len(edge_type) == 2 and edge_index[0,0].item() == edge_index[0,1].item():
+        start_entity = edge_index[0,0].item()
+        relations = tuple(r.item() for r in edge_type)
+        key = (start_entity, relations)
+        
+    # For 3i pattern: ((e, (r,)), (e, (r,)), (e, (r,)))
+    elif len(edge_type) == 3 and len(set(edge_index[0].tolist())) == 3:
+        start_entities = tuple(edge_index[0].tolist())
+        relations = tuple(r.item() for r in edge_type)
+        key = (start_entities, relations)
+        
+    # For 1p-2i pattern: (('e', ('r', 'r')), ('e', ('r',)))
+    elif len(edge_type) == 3 and edge_index[1,1].item() == edge_index[1,2].item():  # Check if last two edges point to same target
+        start_entities = (edge_index[0,0].item(), edge_index[0,2].item())
+        relations = tuple(r.item() for r in edge_type)
+        key = (start_entities, relations)
+        
+    # For 2i-1p pattern: ((('e', ('r',)), ('e', ('r',))), ('r',))
+    elif len(edge_type) == 3 and edge_index[1,0].item() == edge_index[1,1].item():  # Check if first two edges point to same intermediate
+        start_entities = (edge_index[0,0].item(), edge_index[0,1].item())
+        relations = tuple(r.item() for r in edge_type)
+        key = (start_entities, relations)
+    
+
+    return key

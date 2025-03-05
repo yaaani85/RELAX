@@ -87,7 +87,7 @@ def main(log: str) -> None:
     show_default=True,
 )
 @click.option(
-    "--write-per-query-metrics",
+    "--write-to-file",
     is_flag=True,
     help="Write per-query metrics to files for each ranker",
     show_default=True,
@@ -100,7 +100,7 @@ def evaluate(
     query_type: str, 
     output_file_path: str, 
     max_queries: int, 
-    write_per_query_metrics: bool
+    write_to_file: bool
 ) -> None:
     """Evaluate a query answering dataset"""
     repository_id = dataset
@@ -132,7 +132,7 @@ def evaluate(
         qe_dataset, 
         rankers, 
         max_queries=max_queries, 
-        write_to_file=write_per_query_metrics
+        write_to_file=write_to_file
     )
     metrics = engine.evaluate()
     

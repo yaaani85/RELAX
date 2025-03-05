@@ -9,13 +9,10 @@ from gqs.loader import QueryGraphBatch
 from gqs.query_representation.torch import TorchQuery
 from gqs.mapping import RelationMapper, EntityMapper
 from typing import Dict, Any, List, Optional, Tuple
-import requests
 from urllib.parse import quote
-from rdflib import Graph
-from pathlib import Path
 import logging
 from query_evaluation.triple_store import TripleStoreException
-from itertools import combinations
+
 class Ranker(ABC):
     """Base class for query ranking implementations.
     
@@ -217,11 +214,51 @@ class RelaxedAnchorRanker:
         for entity_id, total_count in target_counts.items():
             scores[entity_id] = total_count
 
-        # print(f"Num unique scores: {len(torch.unique(scores))}")
-        # print(f" Non-zero scores: {len(scores[scores > 0])}")
         if return_intermediate_entities:
             return scores, {'intermediate_entities': list(intermediate_entities)}
         return scores
+
+    def _analyze_query(self, query: TorchQuery) -> Optional[dict]:
+        """Analyze query structure to determine type and components"""
+        edge_index = query.edge_index
+        edge_types = query.edge_type
+        num_edges = query.get_number_of_triples()
+        target_edges = []  # (edge_idx, is_target_subject)
+        constants = []     # (edge_idx, node_id, is_subject)
+        variables = set()  # variable node IDs
+        
+        for i in range(num_edges):
+            subj = edge_index[0, i].item()
+            obj = edge_index[1, i].item()
+            
+            # Track target positions
+            if self.dataset.entity_mapper.is_entity_target(subj):
+                target_edges.append((i, True))
+            if self.dataset.entity_mapper.is_entity_target(obj):
+                target_edges.append((i, False))
+                
+            # Track constants
+            if not self.dataset.entity_mapper.is_entity_variable(subj) and not self.dataset.entity_mapper.is_entity_target(subj):
+                constants.append((i, subj, True))
+            if not self.dataset.entity_mapper.is_entity_variable(obj) and not self.dataset.entity_mapper.is_entity_target(obj):
+                constants.append((i, obj, False))
+                
+            # Track variables
+            if self.dataset.entity_mapper.is_entity_variable(subj):
+                variables.add(subj)
+            if self.dataset.entity_mapper.is_entity_variable(obj):
+                variables.add(obj)
+        
+        return {
+            'num_edges': num_edges,
+            'edge_index': edge_index,
+            'edge_types': edge_types,
+            'target_edges': target_edges,
+            'constants': constants,
+            'variables': variables,
+        }
+    
+    
     # Private methods after
     def _build_relaxed_sparql_query(self, query: TorchQuery) -> Optional[str]:
         query_info = self._analyze_query(query)
@@ -278,46 +315,6 @@ class RelaxedAnchorRanker:
         """
         return "}\nGROUP BY ?t\nORDER BY DESC(?count)"
 
-    def _analyze_query(self, query: TorchQuery) -> Optional[dict]:
-        """Analyze query structure to determine type and components"""
-        edge_index = query.edge_index
-        edge_types = query.edge_type
-        num_edges = query.get_number_of_triples()
-        target_edges = []  # (edge_idx, is_target_subject)
-        constants = []     # (edge_idx, node_id, is_subject)
-        variables = set()  # variable node IDs
-        
-        for i in range(num_edges):
-            subj = edge_index[0, i].item()
-            obj = edge_index[1, i].item()
-            
-            # Track target positions
-            if self.dataset.entity_mapper.is_entity_target(subj):
-                target_edges.append((i, True))
-            if self.dataset.entity_mapper.is_entity_target(obj):
-                target_edges.append((i, False))
-                
-            # Track constants
-            if not self.dataset.entity_mapper.is_entity_variable(subj) and not self.dataset.entity_mapper.is_entity_target(subj):
-                constants.append((i, subj, True))
-            if not self.dataset.entity_mapper.is_entity_variable(obj) and not self.dataset.entity_mapper.is_entity_target(obj):
-                constants.append((i, obj, False))
-                
-            # Track variables
-            if self.dataset.entity_mapper.is_entity_variable(subj):
-                variables.add(subj)
-            if self.dataset.entity_mapper.is_entity_variable(obj):
-                variables.add(obj)
-        
-        return {
-            'num_edges': num_edges,
-            'edge_index': edge_index,
-            'edge_types': edge_types,
-            'target_edges': target_edges,
-            'constants': constants,
-            'variables': variables,
-        }
-    
     def _handle_one_edge(self, target_edges, edge_types):
         """Handle 1p queries: ?a -> target"""
         sparql = self._get_sparql_select_count(use_distinct=False)
@@ -353,26 +350,6 @@ class RelaxedAnchorRanker:
         
         return sparql
     
-    # def _handle_two_edges(self, target_edges, constants, variables, edge_index, edge_types):
-    #     """Handle 2p and 2i queries
-    #     2p: ?a -> var -> target
-    #     2i: ?a1 -> target <- ?a2
-    #     """
-    #     # Check if it's a 2i query by counting target edges
-    #     if len(target_edges) == 2:  # 2i case
-    #         return self._handle_intersection(target_edges, edge_types)
-        
-    #     # 2p case
-    #     sparql = self._get_sparql_select_count(use_distinct=False)
-    #     rel1_uri = self._get_relation_uri(edge_types[0])
-    #     rel2_uri = self._get_relation_uri(edge_types[1])
-        
-    #     sparql += f"  ?a {rel1_uri} ?v1 .\n"
-    #     sparql += f"  ?v1 {rel2_uri} ?t .\n"
-        
-    #     sparql += self._get_sparql_group_by()
-    #     print(f"Generated SPARQL query:\n{sparql}")  # Let's see the full query
-    #     return sparql
     def _handle_two_edges(self, target_edges, constants, variables, edge_index, edge_types):
         """Handle 2p and 2i queries"""
         if len(target_edges) == 2:
@@ -488,8 +465,6 @@ class RelaxedAnchorRanker:
         print(f"Constants found: {constants}")  # Debug
         return constants
 
-
-
 class CombinedRanker(Ranker):
     """Combines a primary ranker with optional tie-breaking strategies.
     Tie breakers can only break ties within the same score group from the primary ranker.
@@ -509,78 +484,68 @@ class CombinedRanker(Ranker):
 
     def rank(self, query_idx: int, query: TorchQuery) -> torch.Tensor:
         try:
-            # Get initial scores from primary ranker
-            primary_scores = self.primary_ranker.rank(query_idx, query)
-            
-            # First filter out easy targets
-            filtered_scores = primary_scores.clone().float()
-            filtered_scores[query.easy_targets] = -float('inf')
-            
-            # Get initial ranks based on filtered scores
-            ranks = torch.argsort(torch.argsort(filtered_scores, descending=True))  # Convert scores to ranks
-            # Process score groups in descending order
-            score_groups = self._get_score_groups(filtered_scores)
+            # Get initial scores and convert to ranks (0 = best)
+            scores = self.primary_ranker.rank(query_idx, query)
+            # Sort scores but preserve ties
+            sorted_scores, sorted_indices = torch.sort(scores, descending=True)
+            ranks = torch.zeros_like(scores)
             current_rank = 0
+            prev_score = sorted_scores[0]
+            ranks[sorted_indices[0]] = current_rank
+
+            # Assign initial ranks, keeping same rank for equal scores
+            for i in range(1, len(sorted_indices)):
+                if sorted_scores[i] != prev_score:
+                    current_rank = i  # Use position as rank instead of incrementing
+                    prev_score = sorted_scores[i]
+                ranks[sorted_indices[i]] = current_rank
             
-            # Track MRRs for all hard targets in this query
-            opt_mrrs = []
-            pes_mrrs = []
-            final_mrrs = []
+            #if hasattr(query, 'hard_targets'):
+            #    print("\nHard targets:", query.hard_targets)
+            #    for target in query.hard_targets:
+            #        print(f"Initial rank for target {target}: {ranks[target].item()}")
             
-            # For each hard target, track initial positions
-            # for hard_target in query.hard_targets:
-            #     target_score = filtered_scores[hard_target]
-            #     better_scores_mask = (filtered_scores > target_score)
-            #     equal_scores_mask = (filtered_scores == target_score)
+            # For each tie breaker
+            for tie_breaker_idx, tie_breaker in enumerate(self.tie_breakers):
+                #print(f"\nProcessing tie breaker {tie_breaker_idx}")
+                # Find groups of tied ranks
+                unique_ranks = torch.unique(ranks)
                 
-            #     opt_pos = 1 + better_scores_mask.sum().item()
-            #     pes_pos = opt_pos + equal_scores_mask.sum().item() - 1
-                
-            #     # Calculate MRRs
-            #     opt_mrr = 1.0 / opt_pos
-            #     pes_mrr = 1.0 / pes_pos
-            #     opt_mrrs.append(opt_mrr)
-            #     pes_mrrs.append(pes_mrr)
-                
-                # Process each score group
-            for score_group in score_groups:
-                tied_indices = self._get_tied_indices(filtered_scores, score_group)
+                for r in unique_ranks:
+                    # Get indices of entities with this rank (the tied group)
+                    tied_indices = torch.where(ranks == r)[0]
                     
-                if len(tied_indices) == 1:
-                    ranks[tied_indices] = current_rank
-                    current_rank += 1
-                else:
-                    ranks = self._break_ties(query_idx, query, tied_indices, ranks, current_rank)
-                    current_rank += len(tied_indices)  # Update current_rank after breaking ties
-
-                # Get final position after tie breaking
-            final_scores = self._ranks_to_scores(ranks)
-
-            # Check hard target positions
-            # for hard_target in query.hard_targets:
-            #     target_rank = ranks[hard_target]
-            #     target_score = final_scores[hard_target]
-            #     target_position = (final_scores > final_scores[hard_target]).sum() + 1
+                    if len(tied_indices) > 1:  # Only process if there are actual ties
+                        #print(f"Found tied group at rank {r} with size {len(tied_indices)}")
+                        
+                        # Get tie breaker scores for just the tied entities
+                        tiebreaker_scores = tie_breaker.rank(query_idx, query)
+                        group_scores = tiebreaker_scores[tied_indices]
+                        
+                        # Sort tied entities based on tiebreaker scores
+                        sorted_scores, sorted_indices = torch.sort(group_scores, descending=True)
+                        
+                        # Start rank for this group is the minimum position of tied entities
+                        base_rank = r
+                        current_rank = base_rank
+                        prev_score = sorted_scores[0]
+                        ranks[tied_indices[sorted_indices[0]]] = current_rank
+                        
+                        for i in range(1, len(sorted_indices)):
+                            if sorted_scores[i] != prev_score:
+                                current_rank = base_rank + i  # Use position within group
+                                prev_score = sorted_scores[i]
+                            ranks[tied_indices[sorted_indices[i]]] = current_rank
+                        
+                        #print(f"After breaking ties: rank range {base_rank} to {current_rank}")
                 
-            #     print(f"\nHard target {hard_target}:")
-            #     print(f"- Final rank: {target_rank}")
-            #     print(f"- Converted to score: {target_score}")
-            #     print(f"- Position in sorted order: {target_position}")
-                
-            final_sorted_indices = torch.argsort(final_scores, descending=True)
-
-            # Log cases that contribute to the difference in hits@k metrics
-            # if opt_pos <= 10:  # Focus on cases that affect hits@3
-            #     logging.info(f"Anchor: {self.primary_ranker.anchor}")
-            #     logging.info(f"Query {self.primary_ranker.current_query}")
-            #     logging.info(f"Q{query_idx} T{self.primary_ranker._get_entity_uri(hard_target.item())}: opt={opt_pos}(mrr={opt_mrr:.3f}) pes={pes_pos}(mrr={pes_mrr:.3f}) final={final_pos}(mrr={final_mrr:.3f}) ties={equal_scores_mask.sum().item()}")
-
-            # Log query-level MRRs (average across all hard targets)
-            # if any(mrr >= 1/3 for mrr in opt_mrrs):  # Only log if any target had rank ≤ 3
-            #     query_opt_mrr = sum(opt_mrrs) / len(opt_mrrs)
-            #     query_pes_mrr = sum(pes_mrrs) / len(pes_mrrs)
-            #     query_final_mrr = sum(final_mrrs) / len(final_mrrs)
-            #     logging.info(f"Q{query_idx} overall: opt_mrr={query_opt_mrr:.3f} pes_mrr={query_pes_mrr:.3f} final_mrr={query_final_mrr:.3f} num_targets={len(query.hard_targets)}")
+                # if hasattr(query, 'hard_targets'):
+                #     print(f"\nAfter tie breaker {tie_breaker_idx}:")
+                #     for target in query.hard_targets:
+                #         print(f"New rank for target {target}: {ranks[target].item()}")
+            
+            # Convert final ranks back to scores (higher = better)
+            final_scores = len(ranks) - ranks
             return final_scores
             
         except Exception as e:
@@ -588,59 +553,6 @@ class CombinedRanker(Ranker):
             if self.tie_breakers:
                 return self.tie_breakers[0].rank(query_idx, query)
             return torch.ones(self.dataset.entity_mapper.number_of_real_entities())
-
-    def _break_ties(self, query_idx: int, query: TorchQuery, tied_indices: torch.Tensor,
-                    ranks: torch.Tensor, current_rank: int) -> torch.Tensor:
-        remaining_ties = tied_indices
-        
-        for tie_breaker in self.tie_breakers:
-            if len(remaining_ties) <= 1:
-                break
-            
-            # Group entities by their current ranks
-            current_rank_groups = defaultdict(list)
-            for idx in remaining_ties:
-                current_rank_groups[ranks[idx].item()].append(idx)
-            
-            # Break ties within each rank group
-            for rank, group_indices in current_rank_groups.items():
-                if len(group_indices) <= 1:
-                    continue
-                    
-                group_indices = torch.tensor(group_indices)
-                tiebreaker_scores = tie_breaker.rank(query_idx, query)
-                group_scores = tiebreaker_scores[group_indices]
-                
-                # Sort indices within this group by their tiebreaker scores
-                sorted_group_indices = group_indices[torch.argsort(group_scores, descending=True)]
-                
-                # Assign consecutive ranks starting from the group's current rank
-                for i, idx in enumerate(sorted_group_indices):
-                    ranks[idx] = rank + i
-                    
-            # Update remaining ties for next tie breaker
-            remaining_ties = torch.tensor([idx for group in current_rank_groups.values() 
-                                        for idx in group if len(group) > 1])
-                
-        return ranks
-
-    def _ranks_to_scores(self, ranks: torch.Tensor) -> torch.Tensor:
-        """Convert ranks to scores for evaluation (higher score = better rank)"""
-        n = len(ranks)
-        # Convert ranks to scores where:
-        # rank 1 -> score n
-        # rank 2 -> score n-1
-        # etc.
-        return n - ranks
-
-    def _get_score_groups(self, scores: torch.Tensor) -> torch.Tensor:
-        """Returns unique scores in descending order."""
-        unique_scores = torch.unique(scores)
-        return torch.sort(unique_scores, descending=True)[0]
-    def _get_tied_indices(self, scores: torch.Tensor, score: float) -> torch.Tensor:
-        """Returns indices of entities that have the given score."""
-        return torch.where(scores == score)[0]
-
 
 class CQDRanker(Ranker):
     """Ranker that uses CQD model to get scores"""
