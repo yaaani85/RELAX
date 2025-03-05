@@ -69,8 +69,6 @@ class QueryEvaluationEngine:
                 hard_targets=query.hard_targets.unsqueeze(0),
                 easy_targets=query.easy_targets.unsqueeze(0)
             )
-            if self.write_to_file:
-                self._write_per_query_metrics(ranker.__class__.__name__, aggregator.ranks_dict)
 
     def _finalize_results(self) -> Dict[str, Metrics]:
         """Compute final metrics for all rankers."""
@@ -79,6 +77,8 @@ class QueryEvaluationEngine:
             metrics: Metrics = aggregator.finalize()
             print(f"\nResults for {ranker_name}: {metrics}")
             results[ranker_name] = metrics
+            if self.write_to_file:
+                self._write_per_query_metrics(ranker_name, aggregator.ranks_dict)
         return results
 
     def _write_per_query_metrics(self, ranker_name: str, scores_dict: Dict[str, List[float]]) -> None:
@@ -92,7 +92,6 @@ class QueryEvaluationEngine:
         with open(scores_filename, 'wb') as f:  
             pickle.dump(scores_dict, f)
             
-        logging.info(f"Wrote scores to {scores_filename}")
 
     # For quick testing without CLI
 if __name__ == "__main__":
