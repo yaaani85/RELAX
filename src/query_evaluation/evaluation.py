@@ -95,12 +95,10 @@ def filter_ranks(
 
 def score_to_rank_multi_target(scores: FloatTensor, hard_targets: LongTensor, easy_targets: LongTensor) -> _Ranks:
     
-    # scores needs to be: (num_entities, batch_size=1)
-    scores = scores  # Add batch dimension at end
-    
     
     # Create targets tensor
     batch_ids = torch.zeros(1, hard_targets.shape[1], dtype=torch.long)
+    # only first row, because we dont support batches
     entity_ids = hard_targets[0]
     targets = torch.stack((batch_ids.squeeze(0), entity_ids))
     
@@ -254,6 +252,7 @@ class RankingMetricAggregator(ScoreAggregator):
 
     def __init__(
         self,
+        query_type: str,
         ks: Collection[int] = (1, 3, 5, 10),
         average: str = MICRO_AVERAGE,
     ):
@@ -275,9 +274,9 @@ class RankingMetricAggregator(ScoreAggregator):
         self._expected_ranks_weights: List[Optional[torch.Tensor]] = []
         self.per_query_metrics: List[Dict[str, float]] = []
         self.ranks_dict: Dict[str, List[float]] = {}
-
+        self.query_type = query_type
     def _store_ranks(self, query: QueryGraphBatch, ranks: torch.Tensor) -> None:
-        key = get_key_for_query(query)
+        key = get_key_for_query(query, self.query_type)
         self.ranks_dict[key] = ranks.tolist()
         
     @torch.no_grad()

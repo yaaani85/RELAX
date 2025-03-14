@@ -22,7 +22,7 @@ class QueryEvaluationEngine:
         self.max_queries = max_queries or len(self.test_queries)
         self.rankers = rankers
         self.metric_aggregators = {
-            ranker.__class__.__name__: RankingMetricAggregator()
+            ranker.__class__.__name__: RankingMetricAggregator(dataset.query_type)
             for ranker in rankers
         }
         self.write_to_file = write_to_file

@@ -474,79 +474,23 @@ class CombinedRanker(Ranker):
         primary_ranker: Main ranker that determines initial ordering
         tie_breakers: Optional list of rankers to successively break ties
     """
-    def __init__(self, 
-                 dataset: QEDataset, 
-                 primary_ranker: Ranker,
-                 tie_breakers: List[Ranker] = None) -> None:
+    def __init__(self, dataset: QEDataset, primary_ranker: Ranker, tie_breakers: List[Ranker] = None) -> None:
         super().__init__(dataset, None)
         self.primary_ranker = primary_ranker
         self.tie_breakers = tie_breakers or []
 
     def rank(self, query_idx: int, query: TorchQuery) -> torch.Tensor:
         try:
-            # Get initial scores and convert to ranks (0 = best)
+            # Get initial scores and ranks
             scores = self.primary_ranker.rank(query_idx, query)
-            # Sort scores but preserve ties
-            sorted_scores, sorted_indices = torch.sort(scores, descending=True)
-            ranks = torch.zeros_like(scores)
-            current_rank = 0
-            prev_score = sorted_scores[0]
-            ranks[sorted_indices[0]] = current_rank
-
-            # Assign initial ranks, keeping same rank for equal scores
-            for i in range(1, len(sorted_indices)):
-                if sorted_scores[i] != prev_score:
-                    current_rank = i  # Use position as rank instead of incrementing
-                    prev_score = sorted_scores[i]
-                ranks[sorted_indices[i]] = current_rank
+            ranks = self._compute_initial_ranks(scores)
             
-            #if hasattr(query, 'hard_targets'):
-            #    print("\nHard targets:", query.hard_targets)
-            #    for target in query.hard_targets:
-            #        print(f"Initial rank for target {target}: {ranks[target].item()}")
-            
-            # For each tie breaker
-            for tie_breaker_idx, tie_breaker in enumerate(self.tie_breakers):
-                #print(f"\nProcessing tie breaker {tie_breaker_idx}")
-                # Find groups of tied ranks
-                unique_ranks = torch.unique(ranks)
-                
-                for r in unique_ranks:
-                    # Get indices of entities with this rank (the tied group)
-                    tied_indices = torch.where(ranks == r)[0]
-                    
-                    if len(tied_indices) > 1:  # Only process if there are actual ties
-                        #print(f"Found tied group at rank {r} with size {len(tied_indices)}")
-                        
-                        # Get tie breaker scores for just the tied entities
-                        tiebreaker_scores = tie_breaker.rank(query_idx, query)
-                        group_scores = tiebreaker_scores[tied_indices]
-                        
-                        # Sort tied entities based on tiebreaker scores
-                        sorted_scores, sorted_indices = torch.sort(group_scores, descending=True)
-                        
-                        # Start rank for this group is the minimum position of tied entities
-                        base_rank = r
-                        current_rank = base_rank
-                        prev_score = sorted_scores[0]
-                        ranks[tied_indices[sorted_indices[0]]] = current_rank
-                        
-                        for i in range(1, len(sorted_indices)):
-                            if sorted_scores[i] != prev_score:
-                                current_rank = base_rank + i  # Use position within group
-                                prev_score = sorted_scores[i]
-                            ranks[tied_indices[sorted_indices[i]]] = current_rank
-                        
-                        #print(f"After breaking ties: rank range {base_rank} to {current_rank}")
-                
-                # if hasattr(query, 'hard_targets'):
-                #     print(f"\nAfter tie breaker {tie_breaker_idx}:")
-                #     for target in query.hard_targets:
-                #         print(f"New rank for target {target}: {ranks[target].item()}")
+            # Apply each tie breaker in sequence
+            for tie_breaker in self.tie_breakers:
+                ranks = self._break_ties(ranks, tie_breaker, query_idx, query)
             
             # Convert final ranks back to scores (higher = better)
-            final_scores = len(ranks) - ranks
-            return final_scores
+            return len(ranks) - ranks
             
         except Exception as e:
             logging.error(f"Primary ranker failed: {str(e)}")
@@ -554,17 +498,37 @@ class CombinedRanker(Ranker):
                 return self.tie_breakers[0].rank(query_idx, query)
             return torch.ones(self.dataset.entity_mapper.number_of_real_entities())
 
-class CQDRanker(Ranker):
-    """Ranker that uses CQD model to get scores"""
-    def __init__(self, dataset: QEDataset):
-        super().__init__(dataset)
-        from query_evaluation.cqd_setup import CQDWrapper
-        self.cqd = CQDWrapper(dataset)
-        self.total_duplicates = 0
-    def rank(self, query_idx: int, query: TorchQuery, relaxed_targets: List[int] = None) -> torch.Tensor:
-        cqd_scores = self.cqd.get_scores_for_id(query_idx, relaxed_targets)
-        self.total_duplicates += len(cqd_scores) - len(set(cqd_scores))
-        return cqd_scores
+    def _compute_initial_ranks(self, scores: torch.Tensor) -> torch.Tensor:
+        """Convert scores to ranks while preserving ties."""
+        # Sort descending (-scores) to get indices
+        sorted_indices = torch.argsort(-scores)
+        sorted_scores = scores[sorted_indices]
+        
+        # Create ranks using searchsorted to handle ties
+        ranks = torch.zeros_like(scores, dtype=torch.long)
+        boundaries = torch.searchsorted(-sorted_scores, -sorted_scores)
+        ranks[sorted_indices] = boundaries
+        return ranks
+
+    def _break_ties(self, ranks: torch.Tensor, tie_breaker: Ranker, query_idx: int, query: TorchQuery) -> torch.Tensor:
+        """Apply tie-breaking to all tied groups using the given ranker."""
+        unique_ranks = torch.unique(ranks)
+        
+        for r in unique_ranks:
+            tied_indices = torch.where(ranks == r)[0]
+            
+            if len(tied_indices) > 1:  # Only process ties
+                # Get tie breaker scores for the tied entities
+                tiebreaker_scores = tie_breaker.rank(query_idx, query)
+                group_scores = tiebreaker_scores[tied_indices]
+                
+                # Sort within group
+                sorted_indices = torch.argsort(-group_scores)
+                sorted_scores = group_scores[sorted_indices]
+                group_ranks = torch.searchsorted(-sorted_scores, -sorted_scores)
+                ranks[tied_indices[sorted_indices]] = r + group_ranks
+        
+        return ranks
 
 class HybridRanker(Ranker):
     def __init__(self, dataset: QEDataset, primary_ranker: Ranker, tie_breakers: Ranker):

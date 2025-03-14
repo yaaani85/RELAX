@@ -101,52 +101,84 @@ def convert_rdf_to_id_graph(
     except Exception as e:
         raise RuntimeError(f"Failed to convert RDF graph: {str(e)}")
 
-def get_key_for_query(query: TorchQuery) -> None:
+def get_key_for_query(query: TorchQuery, query_type: str) -> None:
     """Store scores based on query type patterns"""
     edge_index = query.edge_index
     edge_type = query.edge_type
     
     # For 1p pattern: (e, (r,))
-    if len(edge_type) == 1:
+    if query_type == '1hop':
         start_entity = edge_index[0,0].item()
         relations = tuple(r.item() for r in edge_type)
         key = (start_entity, relations)
         
     # For 2p pattern: (e, (r,r))
-    elif len(edge_type) == 2 and edge_index[0,0].item() != edge_index[0,1].item():
+    elif query_type == '2hop':
         start_entity = edge_index[0,0].item()
         relations = tuple(r.item() for r in edge_type)
         key = (start_entity, relations)
         
     # For 3p pattern: (e, (r,r,r))
-    elif len(edge_type) == 3 and len(set(edge_index[0].tolist())) == 1:
-        start_entity = edge_index[0,0].item()
+    elif query_type == '3hop':
+        start_entity = edge_index[0,0].item()  # Just take the first entity
         relations = tuple(r.item() for r in edge_type)
         key = (start_entity, relations)
         
     # For 2i pattern: ((e, (r,)), (e, (r,)))
-    elif len(edge_type) == 2 and edge_index[0,0].item() == edge_index[0,1].item():
-        start_entity = edge_index[0,0].item()
-        relations = tuple(r.item() for r in edge_type)
-        key = (start_entity, relations)
+    elif query_type == '2i':
+        # Get the two start entities
+        start_entity1 = edge_index[0,0].item()
+        start_entity2 = edge_index[0,1].item()
+        # Get the two relations
+        relation1 = edge_type[0].item()
+        relation2 = edge_type[1].item()
+        # Format as ((e, (r,)), (e, (r,)))
+        key = ((start_entity1, (relation1,)), (start_entity2, (relation2,)))
         
-    # For 3i pattern: ((e, (r,)), (e, (r,)), (e, (r,)))
-    elif len(edge_type) == 3 and len(set(edge_index[0].tolist())) == 3:
-        start_entities = tuple(edge_index[0].tolist())
-        relations = tuple(r.item() for r in edge_type)
-        key = (start_entities, relations)
+    # For 3i pattern: ((e1, (r1,)), (e2, (r2,)), (e3, (r3,)))
+    elif query_type == '3i':
+        # Get the three start entities
+        start_entity1 = edge_index[0,0].item()
+        start_entity2 = edge_index[0,1].item()
+        start_entity3 = edge_index[0,2].item()
+        # Get the three relations
+        relation1 = edge_type[0].item()
+        relation2 = edge_type[1].item()
+        relation3 = edge_type[2].item()
+        # Format as ((e1, (r1,)), (e2, (r2,)), (e3, (r3,)))
+        key = ((start_entity1, (relation1,)), 
+               (start_entity2, (relation2,)), 
+               (start_entity3, (relation3,)))
+
+    # For 1p-2i pattern: ((e1, (r1, r2)), (e2, (r3,)))
+    elif query_type == '1hop-2i':
+        # Get the start entities
+        start_entity1 = edge_index[0,0].item()
+        start_entity2 = edge_index[0,2].item()  # Note: index 2 for second path
+        # Get the relations
+        relation1 = edge_type[0].item()
+        relation2 = edge_type[1].item()
+        relation3 = edge_type[2].item()
+        # Format as ((e1, (r1, r2)), (e2, (r3,)))
+        key = ((start_entity1, (relation1, relation2)), 
+               (start_entity2, (relation3,)))
         
-    # For 1p-2i pattern: (('e', ('r', 'r')), ('e', ('r',)))
-    elif len(edge_type) == 3 and edge_index[1,1].item() == edge_index[1,2].item():  # Check if last two edges point to same target
-        start_entities = (edge_index[0,0].item(), edge_index[0,2].item())
-        relations = tuple(r.item() for r in edge_type)
-        key = (start_entities, relations)
-        
-    # For 2i-1p pattern: ((('e', ('r',)), ('e', ('r',))), ('r',))
-    elif len(edge_type) == 3 and edge_index[1,0].item() == edge_index[1,1].item():  # Check if first two edges point to same intermediate
-        start_entities = (edge_index[0,0].item(), edge_index[0,1].item())
-        relations = tuple(r.item() for r in edge_type)
-        key = (start_entities, relations)
-    
+    # For 2i-1p pattern: (((e1, (r1,)), (e2, (r2,))), (r3,))
+    elif query_type == '2i-1hop':
+        # Get the two start entities
+        start_entity1 = edge_index[0,0].item()
+        start_entity2 = edge_index[0,1].item()
+        # Get the three relations
+        relation1 = edge_type[0].item()
+        relation2 = edge_type[1].item()
+        relation3 = edge_type[2].item()
+        # Format as (((e1, (r1,)), (e2, (r2,))), (r3,))
+        key = (((start_entity1, (relation1,)), 
+                (start_entity2, (relation2,))), 
+               (relation3,))
+        print(key)
+
+    else:
+        raise ValueError(f"Invalid query type: {query_type}")
 
     return key

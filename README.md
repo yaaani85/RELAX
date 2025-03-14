@@ -45,28 +45,20 @@ To use this project, you'll need access to a GraphDB and Python 3.8 or higher in
 
 1. Clone the repository
    ```sh
-   git clone https://github.com/yourusername/query-evaluation.git
+   ANONIMISED (--> USE supp material)
    ```
 
 2. Install the package in development mode
    ```sh
    pip install -e .
    ```
-3. TODO: write GQS STEPS @M
-4. Ensure dataset files are present in `datasets/` directory
-5. Create a repository in GraphDB for the dataset
-6. Copy `.env_example` to create your own `.env` file:
-   ```bash
-   cp .env_example .env
-   ```
-7. Configure your database connection by setting environment variables in `.env` file:
-   ```sh
-   GRAPH_DB_REPO_ID=your_repo_id
-   GRAPH_DB_URL=http://localhost:7200
-   ```
+3. Create dataset in GraphQuerySampler from CQA benchmarks (e.g. FB15K-237 for CQA beta-e)
+4. Place them in `datasets/` directory
+5. Create a repository in GraphDB for the dataset with the same name as the dataset
+6. Add train.nt, validation.nt to GraphDB
 
 ## Usage
 To evaluate all rankers on a dummy dataset
 ```sh
-query_evaluation evaluate --dataset harrypotterdev --repository-id harrypotterdev
+query_evaluation evaluate --dataset harrypotterdev --ranker InDegreeRanker --query_type 1p 
 ```
