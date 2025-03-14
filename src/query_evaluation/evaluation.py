@@ -35,9 +35,6 @@ class _Ranks:
     #: The expected rank
     expected_rank: Optional[FloatTensor] = None
 
-    # Complete ranking for analysis
-    ranking: Optional[FloatTensor] = None
-
     # weight
     weight: Optional[FloatTensor] = None
 
@@ -63,10 +60,7 @@ def compute_ranks_from_scores(scores: FloatTensor, positive_scores: FloatTensor,
     best_rank = 1 + (filtered_scores.unsqueeze(1) > positive_scores).sum(dim=0)
     worst_rank = (filtered_scores.unsqueeze(1) >= positive_scores).sum(dim=0)
 
-    ranking = torch.argsort(filtered_scores, descending=True)
-    
-    return _Ranks(optimistic=best_rank, pessimistic=worst_rank, ranking=ranking)
-
+    return _Ranks(optimistic=best_rank, pessimistic=worst_rank)
 
 def filter_ranks(
     ranks: LongTensor,
@@ -298,7 +292,7 @@ class RankingMetricAggregator(ScoreAggregator):
 
         rank_reciprocal = ranks.realistic.float().reciprocal()
 
-        self._store_ranks(query, ranks.ranking)
+        self._store_ranks(query, scores)
 
         self._aggregators[RANK_OPTIMISTIC].process_ranks(
             ranks.optimistic, weight=ranks.weight)
