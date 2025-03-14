@@ -176,7 +176,6 @@ def get_key_for_query(query: TorchQuery, query_type: str) -> None:
         key = (((start_entity1, (relation1,)), 
                 (start_entity2, (relation2,))), 
                (relation3,))
-        print(key)
 
     else:
         raise ValueError(f"Invalid query type: {query_type}")
