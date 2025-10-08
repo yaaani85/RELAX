@@ -8,6 +8,7 @@ from query_evaluation.dataset import QEDataset
 from gqs.loader import QueryGraphBatch
 from pathlib import Path
 import os
+import time
 from dotenv import load_dotenv
 from tqdm import tqdm
 import logging
@@ -45,6 +46,10 @@ class QueryEvaluationEngine:
 
             except TimeoutError as e:
                 logging.warning(f"Timeout occurred while processing query {query_idx, query.edge_index, query.edge_type}: {e}")
+                timeout_key = get_key_for_query(query, self.dataset.query_type)
+                for ranker in self.rankers:
+                    aggregator = self.metric_aggregators[ranker.__class__.__name__]
+                    aggregator.runtime_dict[timeout_key] = -1.0
                 continue
 
         results = self._finalize_results()
@@ -58,7 +63,9 @@ class QueryEvaluationEngine:
         """Process a single query for all rankers."""
         for ranker in self.rankers:
             logging.debug(f"Ranking query {query_idx} with {ranker.__class__.__name__}")
+            start_time = time.perf_counter()
             scores = ranker.rank(query_idx, query)
+            runtime_ms = (time.perf_counter() - start_time) * 1000
 
 
             aggregator = self.metric_aggregators[ranker.__class__.__name__]
@@ -67,7 +74,8 @@ class QueryEvaluationEngine:
                 query=query,
                 scores=scores.unsqueeze(0),
                 hard_targets=query.hard_targets.unsqueeze(0),
-                easy_targets=query.easy_targets.unsqueeze(0)
+                easy_targets=query.easy_targets.unsqueeze(0),
+                runtime_ms=runtime_ms
             )
 
     def _finalize_results(self) -> Dict[str, Metrics]:
@@ -78,19 +86,31 @@ class QueryEvaluationEngine:
             print(f"\nResults for {ranker_name}: {metrics}")
             results[ranker_name] = metrics
             if self.write_to_file:
-                self._write_per_query_metrics(ranker_name, aggregator.ranks_dict)
+                self._write_per_query_metrics(
+                    ranker_name,
+                    aggregator.ranks_dict,
+                    aggregator.runtime_dict,
+                )
         return results
 
-    def _write_per_query_metrics(self, ranker_name: str, scores_dict: Dict[str, List[float]]) -> None:
+    def _write_per_query_metrics(
+        self,
+        ranker_name: str,
+        scores_dict: Dict[str, List[float]],
+        runtime_dict: Dict[str, float],
+    ) -> None:
         """Write per-query metrics to files for each ranker."""
-            # Create directories
+        # Create directories
         directory = f"results/scores/{self.dataset.repository_id}/{self.dataset.query_type}"
         os.makedirs(directory, exist_ok=True)
         import pickle
-            # # Write MRR values (keep existing file unchanged)
-        scores_filename = f"{directory}/{ranker_name}_scores.pkl"
-        with open(scores_filename, 'wb') as f:  
-            pickle.dump(scores_dict, f)
+        # # Write MRR values (keep existing file unchanged)
+        # scores_filename = f"{directory}/{ranker_name}_scores.pkl"
+        # with open(scores_filename, 'wb') as f:  
+        #     pickle.dump(scores_dict, f)
+        runtimes_filename = f"{directory}/{ranker_name}_runtime_ms.pkl"
+        with open(runtimes_filename, 'wb') as f:
+            pickle.dump(runtime_dict, f)
             
 
     # For quick testing without CLI

@@ -268,10 +268,14 @@ class RankingMetricAggregator(ScoreAggregator):
         self._expected_ranks_weights: List[Optional[torch.Tensor]] = []
         self.per_query_metrics: List[Dict[str, float]] = []
         self.ranks_dict: Dict[str, List[float]] = {}
+        self.runtime_dict: Dict[str, float] = {}
         self.query_type = query_type
-    def _store_ranks(self, query: QueryGraphBatch, ranks: torch.Tensor) -> None:
+
+    def _store_ranks(self, query: QueryGraphBatch, ranks: torch.Tensor, runtime_ms: Optional[float] = None) -> None:
         key = get_key_for_query(query, self.query_type)
         self.ranks_dict[key] = ranks.tolist()
+        if runtime_ms is not None:
+            self.runtime_dict[key] = runtime_ms
         
     @torch.no_grad()
     def process_scores_(
@@ -280,6 +284,7 @@ class RankingMetricAggregator(ScoreAggregator):
         scores: FloatTensor,
         hard_targets: LongTensor,
         easy_targets: LongTensor,
+        runtime_ms: Optional[float] = None,
     ) -> None:  # noqa: D102
         if not torch.isfinite(scores).all():
             raise RuntimeError(f"Non-finite scores: {scores}")
@@ -292,7 +297,7 @@ class RankingMetricAggregator(ScoreAggregator):
 
         rank_reciprocal = ranks.realistic.float().reciprocal()
 
-        self._store_ranks(query, scores)
+        self._store_ranks(query, scores, runtime_ms=runtime_ms)
 
         self._aggregators[RANK_OPTIMISTIC].process_ranks(
             ranks.optimistic, weight=ranks.weight)
