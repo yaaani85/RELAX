@@ -1,16 +1,15 @@
-from pathlib import Path
-from typing import Dict, List, TypeVar
 import os
-from gqs.mapping import RelationMapper, EntityMapper
+from pathlib import Path
+from typing import Dict, TypeVar
 
+import json
 import logging
-from query_evaluation.graph.graph import HashVertexGraph
-from query_evaluation.metrics import Metrics
-from query_evaluation.ranker import CombinedRanker
-from query_evaluation.factory import get_ranker
-from query_evaluation.custom_types import RankerType
-from query_evaluation.dataset import QEDataset
+
+from gqs.mapping import RelationMapper, EntityMapper
 from gqs.query_representation.torch import TorchQuery
+
+from query_evaluation.metrics import Metrics
+from query_evaluation.graph.graph import HashVertexGraph
 
 
 
@@ -55,10 +54,9 @@ def save_results_to_file(metrics: Dict[str, Metrics], output_path: str | Path) -
     output_path.parent.mkdir(parents=True, exist_ok=True)
     
     # Save results
-    import json
     with open(output_path, 'w') as f:
         json.dump(serializable_metrics, f, indent=2)
-    print(f"Results saved to {output_path}")
+    logging.info(f"Results saved to {output_path}")
 
 T = TypeVar('T')
 U = TypeVar('U')

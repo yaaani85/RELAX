@@ -1,15 +1,16 @@
 from typing import Dict, Any, Optional
 import os
 from dotenv import load_dotenv
-import requests
 from urllib.parse import quote
 from pathlib import Path
+import requests
 from requests.exceptions import RequestException, Timeout
-from query_evaluation.dataset import QEDataset
 import logging
 import psutil
 import subprocess
 import time
+
+from query_evaluation.dataset import QEDataset
 
 class TripleStoreException(Exception):
     """Custom exception for TripleStore-related errors."""
@@ -32,9 +33,9 @@ class TripleStore:
     
     def __init__(
         self, 
-        repository_id: str = None, 
-        dataset: QEDataset = None, 
-        endpoint: str = None,
+        repository_id: str | None = None, 
+        dataset: QEDataset | None = None, 
+        endpoint: str | None = None,
     ):
         # Load environment variables
         load_dotenv()
@@ -206,7 +207,7 @@ class TripleStore:
                 # Find processes using port 7200
                 for proc in psutil.process_iter(['pid', 'name']):
                     try:
-                        connections = proc.net_connections()
+                        connections = proc.connections()
                         for conn in connections:
                             if conn.laddr.port == 7200:
                                 logging.info(f"Killing process {proc.pid} using port 7200")
@@ -220,7 +221,7 @@ class TripleStore:
                 in_use = False
                 for proc in psutil.process_iter(['pid', 'name']):
                     try:
-                        connections = proc.net_connections()
+                        connections = proc.connections()
                         for conn in connections:
                             if conn.laddr.port == 7200:
                                 in_use = True

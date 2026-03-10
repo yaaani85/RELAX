@@ -1,10 +1,9 @@
 """Evaluation utilities."""
 from __future__ import annotations
-import dataclasses
 import logging
 from abc import abstractmethod
+import dataclasses
 
-# from .data.mapping import get_entity_mapper
 from query_evaluation.custom_types import FloatTensor, LongTensor
 
 __all__ = [

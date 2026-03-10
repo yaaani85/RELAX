@@ -1,6 +1,6 @@
 """Type aliases and normalization utilities for ranking types."""
 from __future__ import annotations
-from typing import Literal, Tuple, Mapping, cast
+from typing import cast
 from enum import Enum
 
 import torch
@@ -20,7 +20,6 @@ class RankType(str, Enum):
 # Ranker types
 class RankerType(str, Enum):
     """Ranker type enumeration."""
-    COOCCURRENCE = "cooccurrence"
     INDEGREE = "indegree"
     OUTDEGREE = "outdegree"
     INDEGREE_RELATION = "indegree-relation"

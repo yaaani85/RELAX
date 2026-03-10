@@ -2,18 +2,18 @@
 from __future__ import annotations
 import dataclasses
 import logging
-from abc import abstractmethod
-from query_evaluation.custom_types import RANK_OPTIMISTIC, RANK_PESSIMISTIC, RANK_REALISTIC, RANK_TYPES
+from typing import Collection, List, Mapping, MutableMapping, Optional, Tuple, Union, cast, Dict
+
 from tqdm.auto import tqdm
-from gqs.loader import QueryGraphBatch
-from query_evaluation.utils import get_key_for_query
-# from .data.mapping import get_entity_mapper
-from query_evaluation.custom_types import FloatTensor, LongTensor
 import torch
 import pandas
-from query_evaluation.metrics import Metrics
-from typing import Collection, List, Mapping, MutableMapping, Optional, Tuple, Union, cast, Dict
 import numpy
+
+from gqs.loader import QueryGraphBatch
+
+from query_evaluation.utils import get_key_for_query
+from query_evaluation.metrics import Metrics
+from query_evaluation.custom_types import RANK_OPTIMISTIC, RANK_PESSIMISTIC, RANK_REALISTIC, RANK_TYPES
 
 __all__ = [
     "RankingMetricAggregator"]
@@ -54,8 +54,6 @@ def compute_ranks_from_scores(scores: FloatTensor, positive_scores: FloatTensor,
     # First filter out easy targets
     filtered_scores = scores.clone().float()
     filtered_scores[easy_targets] = -float('inf')
-    
-    # Debug score distribution for first target (10030)
     
     best_rank = 1 + (filtered_scores.unsqueeze(1) > positive_scores).sum(dim=0)
     worst_rank = (filtered_scores.unsqueeze(1) >= positive_scores).sum(dim=0)

@@ -4,14 +4,14 @@ import sys
 
 from query_evaluation.custom_types import RankerType
 from query_evaluation.dataset import QEDataset
-from query_evaluation.ranker import Ranker, HybridRanker, InDegreeRanker, RelationCooccurrenceRanker, OutDegreeRanker, OutDegreeGivenRelationRanker, IndegreeGivenRelationRanker, RelaxedAnchorRanker, CombinedRanker
+from query_evaluation.ranker import Ranker, HybridRanker, InDegreeRanker, OutDegreeRanker, OutDegreeGivenRelationRanker, IndegreeGivenRelationRanker, RelaxedAnchorRanker, CombinedRanker
 from query_evaluation.triple_store import TripleStore, TripleStoreException
 
 def get_ranker(
     ranker_type: RankerType | str,
     dataset: QEDataset,
-    repository_id: str = None,
-    primary_ranker: Ranker = None,
+    repository_id: Optional[str] = None,
+    primary_ranker: Optional[Ranker] = None,
     tie_breakers: tuple[str, ...] | list[Ranker] = None,
 ) -> Ranker:
     """Create a ranker instance based on the specified type.
@@ -70,7 +70,6 @@ def get_ranker(
             RankerType.OUTDEGREE_RELATION: OutDegreeGivenRelationRanker,
             RankerType.HYBRID: HybridRanker,
 
-            RankerType.RELATION_CO: RelationCooccurrenceRanker,
         }
 
         ranker_class = rankers.get(ranker_type)
@@ -94,7 +93,7 @@ def _init_ranker(
     Returns:
         List containing either the primary ranker or a CombinedRanker with tie breakers
     """
-    # Get triple store first
+    # Get triple store 
     triple_store = dataset.get_triple_store(repository_id)
 
     # Get primary ranker with triple store

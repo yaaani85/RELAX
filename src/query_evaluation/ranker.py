@@ -1,17 +1,18 @@
 from abc import ABC, abstractmethod
-from collections import Counter, defaultdict
-from enum import Enum
+from collections import defaultdict
+from typing import Dict, List, Optional, Tuple
+import logging
+
 import torch
-from query_evaluation.dataset import QEDataset
-from query_evaluation.graph.graph import HashVertexGraph
-from query_evaluation.triple_store import TripleStore
+
 from gqs.loader import QueryGraphBatch
 from gqs.query_representation.torch import TorchQuery
 from gqs.mapping import RelationMapper, EntityMapper
-from typing import Dict, Any, List, Optional, Tuple
-from urllib.parse import quote
-import logging
-from query_evaluation.triple_store import TripleStoreException
+
+from query_evaluation.graph.graph import HashVertexGraph
+from query_evaluation.triple_store import TripleStore
+from query_evaluation.dataset import QEDataset
+
 
 class Ranker(ABC):
     """Base class for query ranking implementations.
@@ -58,7 +59,7 @@ def convertRDF_to_ID_graph(rdf_graph: HashVertexGraph[str, str],
 
 class BaseFrequencyRanker(Ranker, ABC):
     """Abstract base class for frequency-based rankers to reduce code duplication"""
-    def __init__(self, dataset: QEDataset, triple_store: TripleStore = None) -> None:
+    def __init__(self, dataset: QEDataset, triple_store: Optional[TripleStore] = None) -> None:
         super().__init__(dataset, triple_store)
         self.graph: HashVertexGraph[int, int] = self._convert_graph(dataset)
         self._frequencies = self._calculate_frequencies()
@@ -143,7 +144,6 @@ class IndegreeGivenRelationRanker(Ranker):
                 return self.frequencies_given_relation[edge_type]
                 
   
-
 class OutDegreeGivenRelationRanker(Ranker):
     def __init__(self, dataset: QEDataset, triple_store: TripleStore = None) -> None:
         super().__init__(dataset, triple_store)
@@ -188,7 +188,7 @@ class RelaxedAnchorRanker:
         self.triple_store = triple_store
 
     # Public methods first
-    def rank(self, query_idx: int, query: TorchQuery, return_intermediate_entities: bool = False) -> Tuple[torch.Tensor, Dict]:
+    def rank(self, query_idx: int, query: TorchQuery, return_intermediate_entities: bool = False, stage=0) -> Tuple[torch.Tensor, Dict]:
         sparql_query = self._build_relaxed_sparql_query(query)
         self.current_query = sparql_query
         results = self.triple_store.execute_query(sparql_query)
@@ -423,14 +423,29 @@ class RelaxedAnchorRanker:
                 rel1_uri = self._get_relation_uri(edge_types[0])
                 rel2_uri = self._get_relation_uri(edge_types[1])
                 rel3_uri = self._get_relation_uri(edge_types[2])
+
+                if stage == 0:
+                    
+                    # For 3p, we only relax the anchor
+                    sparql += f"  ?a {rel1_uri} ?v1 .\n"
+                    sparql += f"  ?v1 {rel2_uri} ?v2 .\n"
+                    sparql += f"  ?v2 {rel3_uri} ?t .\n"
+                    
+                    sparql += self._get_sparql_group_by()
+                    return sparql
                 
-                # For 3p, we only relax the anchor
-                sparql += f"  ?a {rel1_uri} ?v1 .\n"
-                sparql += f"  ?v1 {rel2_uri} ?v2 .\n"
-                sparql += f"  ?v2 {rel3_uri} ?t .\n"
-                
-                sparql += self._get_sparql_group_by()
-                return sparql
+                if stage ==1:
+                    sparql += f"  ?v1 {rel2_uri} ?v2 .\n"
+                    sparql += f"  ?v2 {rel3_uri} ?t .\n"
+                    
+                    sparql += self._get_sparql_group_by()
+                    return sparql
+                if stage ==2:
+                    sparql += f"  ?v2 {rel3_uri} ?t .\n"
+                    sparql += self._get_sparql_group_by()
+                    return sparql
+
+
 
     def _get_entity_uri(self, entity_id: int) -> str:
         """Convert entity ID to its URI representation for SPARQL queries.
@@ -466,7 +481,8 @@ class RelaxedAnchorRanker:
         return constants
 
 class CombinedRanker(Ranker):
-    """Combines a primary ranker with optional tie-breaking strategies.
+    """ RELAX (TMLR)
+    Combines a primary ranker with optional tie-breaking strategies.
     Tie breakers can only break ties within the same score group from the primary ranker.
     
     Args:
@@ -486,8 +502,10 @@ class CombinedRanker(Ranker):
             ranks = self._compute_initial_ranks(scores)
             
             # Apply each tie breaker in sequence
+            stage=1
             for tie_breaker in self.tie_breakers:
                 ranks = self._break_ties(ranks, tie_breaker, query_idx, query)
+                stage+=1
             
             # Convert final ranks back to scores (higher = better)
             return len(ranks) - ranks
@@ -557,85 +575,6 @@ class HybridRanker(Ranker):
             
 
             return cqd_scores
-        print("No intermediates found")
+        logging.info("No intermediates found")
         return scores  # Fallback to Relaxed Anchor scores if no intermediates found
 
-class RelationCooccurrenceRanker(Ranker):
-    """Ranks entities based on how often their relations co-occur with the target relation in training"""
-    
-    def __init__(self, dataset: QEDataset, triple_store: TripleStore = None):
-        super().__init__(dataset, triple_store)
-        self.num_entities = dataset.entity_mapper.number_of_real_entities()
-        self.num_relations = dataset.relation_mapper.number_of_relation_types()
-        self.cooccur_stats = {}  # target_relation -> {other_rel -> count}
-        
-        if triple_store:  # SPARQL approach
-            self.use_sparql = True
-        else:  # Graph traversal approach
-            self.use_sparql = False
-            RDF_graph: HashVertexGraph[str, str] = dataset.train_and_validation_graph
-            self.graph: HashVertexGraph[int, int] = convertRDF_to_ID_graph(
-                RDF_graph, dataset.entity_mapper, dataset.relation_mapper)
-
-    def _calculate_cooccurrence_sparql(self, target_relation: int) -> Dict[int, int]:
-        target_rel_uri = f"<{self.dataset.relation_mapper.inverse_lookup(target_relation)}>"
-        query = f"""
-        SELECT ?other_rel (COUNT(*) as ?cooccur) WHERE {{
-            ?person {target_rel_uri} ?x .
-            ?person ?other_rel ?y .
-            FILTER(?other_rel != {target_rel_uri})
-        }}
-        GROUP BY ?other_rel 
-        ORDER BY DESC(?cooccur)
-        """
-        results = self.triple_store.execute_query(query)
-        
-        cooccur_counts = defaultdict(int)
-        for binding in results.get("results", {}).get("bindings", []):
-            rel_uri = binding.get("other_rel", {}).get("value")
-            count = int(binding.get("cooccur", {}).get("value", 0))
-            rel_id = self.dataset.relation_mapper.lookup(rel_uri)
-            cooccur_counts[rel_id] = count
-        return cooccur_counts
-
-    def _calculate_cooccurrence(self, target_relation: int) -> Dict[int, int]:
-        if self.use_sparql:
-            return self._calculate_cooccurrence_sparql(target_relation)
-            
-        # Original graph traversal implementation
-        cooccur_counts = defaultdict(int)
-        entities_with_target = set()
-        for s in self.graph.get_vertices():
-            for p, _ in self.graph.iterate_outgoing_edges_label_and_target(s):
-                if p == target_relation:
-                    entities_with_target.add(s)
-                    break
-                    
-        for entity in entities_with_target:
-            for rel, _ in self.graph.iterate_outgoing_edges_label_and_target(entity):
-                if rel != target_relation:
-                    cooccur_counts[rel] += 1
-        return cooccur_counts
-
-    def rank(self, query_idx: int, query: TorchQuery) -> torch.Tensor:
-        # Find the edge that points to the target
-        target_relation = None
-        for edge_id, tail in enumerate(query.edge_index[1]):
-            if self.dataset.entity_mapper.is_entity_target(int(tail.item())):
-                target_relation = int(query.edge_type[edge_id].item())
-                break
-                
-        if target_relation not in self.cooccur_stats:
-            self.cooccur_stats[target_relation] = self._calculate_cooccurrence(target_relation)
-            
-        # Score each entity based on its co-occurrence with target relation
-        scores = torch.zeros(self.num_entities)
-        for entity in self.graph.get_vertices():
-            max_cooccur = 0
-            # Find the relation with highest co-occurrence
-            for rel, _ in self.graph.iterate_outgoing_edges_label_and_target(entity):
-                if rel in self.cooccur_stats[target_relation]:
-                    max_cooccur = max(max_cooccur, self.cooccur_stats[target_relation][rel])
-            scores[entity] = max_cooccur
-                
-        return scores

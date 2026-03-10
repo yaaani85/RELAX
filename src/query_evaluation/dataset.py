@@ -1,14 +1,14 @@
 from typing import Optional
-from gqs.dataset import Dataset as GQSDataset
+from pathlib import Path
 from torch.utils.data import Dataset as TorchDataset
-# TODO either make "qet_query_dataset" class method of QEDataset or staticmethod at QQSDataset
-from query_evaluation.graph.load import loadTripleFile_non_robust
+
 from gqs.loader import get_query_datasets
 from gqs.query_representation.torch import TorchQuery
 from gqs.sample import Sample
-from query_evaluation.graph.graph import HashVertexGraph
-from pathlib import Path
+from gqs.dataset import Dataset as GQSDataset
 
+from query_evaluation.graph.load import loadTripleFile_non_robust
+from query_evaluation.graph.graph import HashVertexGraph
 __ALL__ = ["QEDataset"]
 
 

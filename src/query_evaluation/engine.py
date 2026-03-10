@@ -1,23 +1,27 @@
+import os
+import logging
+import argparse
+import time
 from typing import List, Dict
+from pathlib import Path
+from dotenv import load_dotenv
+
+import pickle
+from tqdm import tqdm
+
+
+from gqs.loader import QueryGraphBatch
+
 from query_evaluation.evaluation import RankingMetricAggregator
 from query_evaluation.metrics import Metrics
 from query_evaluation.ranker import Ranker
 from query_evaluation.custom_types import RankerType
 from query_evaluation.factory import get_ranker
 from query_evaluation.dataset import QEDataset
-from gqs.loader import QueryGraphBatch
-from pathlib import Path
-import os
-import time
-from dotenv import load_dotenv
-from tqdm import tqdm
-import logging
-import torch
-import argparse
 from query_evaluation.utils import get_key_for_query
 
 class QueryEvaluationEngine:
-    def __init__(self, dataset: QEDataset, rankers: List[Ranker], max_queries: int = None, write_to_file: bool = False):
+    def __init__(self, dataset: QEDataset, rankers: List[Ranker], max_queries: int | None = None, write_to_file: bool = False):
         self.dataset = dataset
         self.test_queries = dataset.test_queries
         self.max_queries = max_queries or len(self.test_queries)
@@ -30,9 +34,7 @@ class QueryEvaluationEngine:
 
     def evaluate(self) -> Dict[str, Metrics]:
         """Execute the evaluation pipeline for all rankers."""
-        # hard_answers = 0
         query_type = self.dataset.query_type
-        self.scores_dict = {}
 
         for query_idx, query in tqdm(
             enumerate(self.test_queries), 
@@ -83,7 +85,7 @@ class QueryEvaluationEngine:
         results = {}
         for ranker_name, aggregator in self.metric_aggregators.items():
             metrics: Metrics = aggregator.finalize()
-            print(f"\nResults for {ranker_name}: {metrics}")
+            logging.info(f"\nResults for {ranker_name}: {metrics}")
             results[ranker_name] = metrics
             if self.write_to_file:
                 self._write_per_query_metrics(
@@ -103,22 +105,19 @@ class QueryEvaluationEngine:
         # Create directories
         directory = f"results/scores/{self.dataset.repository_id}/{self.dataset.query_type}"
         os.makedirs(directory, exist_ok=True)
-        import pickle
+
         # # Write MRR values (keep existing file unchanged)
         # scores_filename = f"{directory}/{ranker_name}_scores.pkl"
-        # with open(scores_filename, 'wb') as f:  
-        #     pickle.dump(scores_dict, f)
         runtimes_filename = f"{directory}/{ranker_name}_runtime_ms.pkl"
         with open(runtimes_filename, 'wb') as f:
             pickle.dump(runtime_dict, f)
             
 
-    # For quick testing without CLI
+#Quick testing
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument('--write-to-file', action='store_true',
                        help='Write per-query metrics to files')
-    # ... add other arguments as needed ...
     
     args = parser.parse_args()
 
@@ -133,7 +132,7 @@ if __name__ == "__main__":
     )
     # Get repository ID from environment variable, fallback to harrypotterdev if not set
     repository_id = os.getenv("GRAPH_DB_REPO_ID", "harrypotterdev")
-    print(f"Using repository ID: {repository_id}")
+    logging.info(f"Using repository ID: {repository_id}")
     dataset = QEDataset(repository_id, Path("../../datasets/"))
     rankers = [get_ranker(RankerType.RELAXED_ANCHOR, dataset, repository_id)]
     engine = QueryEvaluationEngine(
@@ -141,4 +140,4 @@ if __name__ == "__main__":
         rankers,
         write_to_file=args.write_to_file
     )
-    # metrics = engine.evaluate()
+    metrics = engine.evaluate()

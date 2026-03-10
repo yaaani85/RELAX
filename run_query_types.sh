@@ -3,11 +3,10 @@
 set -e
 
 # Array of all query types
-QUERY_TYPES=("2i" "3i")
+QUERY_TYPES=("2hop")
 
 # Array of datasets
-#DATASETS=("nellcqahard" "fixcqahard" "icecqahard")
-DATASETS=("fcqahard2")
+DATASETS=("nellcqahard" "fixcqahard" "icecqahard")
 # Ranker type (you can modify this)
 RANKER="combined"
 
