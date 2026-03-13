@@ -1,7 +1,7 @@
 import logging
 from abc import ABC, abstractmethod
 from collections import defaultdict
-from typing import Dict, List, Optional, Tuple
+from typing import List, Optional
 
 import torch
 from gqs.mapping import EntityMapper, RelationMapper
