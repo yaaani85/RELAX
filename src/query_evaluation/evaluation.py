@@ -1,31 +1,50 @@
 """Evaluation utilities."""
+
 from __future__ import annotations
+
 import dataclasses
 import logging
-from typing import Collection, List, Mapping, MutableMapping, Optional, Tuple, Union, cast, Dict
+from abc import abstractmethod
+from typing import (
+    Collection,
+    Dict,
+    List,
+    Mapping,
+    MutableMapping,
+    Optional,
+    Tuple,
+    Union,
+    cast,
+)
 
-from tqdm.auto import tqdm
-import torch
-import pandas
 import numpy
-
+import pandas
+import torch
 from gqs.loader import QueryGraphBatch
 
-from query_evaluation.utils import get_key_for_query
+from query_evaluation.custom_types import (
+    RANK_OPTIMISTIC,
+    RANK_PESSIMISTIC,
+    RANK_REALISTIC,
+    RANK_TYPES,
+    FloatTensor,
+    LongTensor,
+)
 from query_evaluation.metrics import Metrics
-from query_evaluation.custom_types import RANK_OPTIMISTIC, RANK_PESSIMISTIC, RANK_REALISTIC, RANK_TYPES
+from query_evaluation.utils import get_key_for_query
 
-__all__ = [
-    "RankingMetricAggregator"]
+__all__ = ["RankingMetricAggregator"]
 
 logger = logging.getLogger(__name__)
 
 MICRO_AVERAGE = "micro"
 MACRO_AVERAGE = "macro"
 
+
 @dataclasses.dataclass
 class _Ranks:
     """Rank results."""
+
     #: The optimistic rank (i.e. best among equal scores)
     optimistic: LongTensor
 
@@ -49,16 +68,19 @@ class _Ranks:
         assert (self.pessimistic > 0).all()
 
 
-def compute_ranks_from_scores(scores: FloatTensor, positive_scores: FloatTensor, easy_targets: LongTensor) -> _Ranks:
+def compute_ranks_from_scores(
+    scores: FloatTensor, positive_scores: FloatTensor, easy_targets: LongTensor
+) -> _Ranks:
     """Compute ranks from scores."""
     # First filter out easy targets
     filtered_scores = scores.clone().float()
-    filtered_scores[easy_targets] = -float('inf')
-    
+    filtered_scores[easy_targets] = -float("inf")
+
     best_rank = 1 + (filtered_scores.unsqueeze(1) > positive_scores).sum(dim=0)
     worst_rank = (filtered_scores.unsqueeze(1) >= positive_scores).sum(dim=0)
 
     return _Ranks(optimistic=best_rank, pessimistic=worst_rank)
+
 
 def filter_ranks(
     ranks: LongTensor,
@@ -85,47 +107,55 @@ def filter_ranks(
     return adjusted_ranks
 
 
-def score_to_rank_multi_target(scores: FloatTensor, hard_targets: LongTensor, easy_targets: LongTensor) -> _Ranks:
-    
-    
+def score_to_rank_multi_target(
+    scores: FloatTensor, hard_targets: LongTensor, easy_targets: LongTensor
+) -> _Ranks:
+
     # Create targets tensor
     batch_ids = torch.zeros(1, hard_targets.shape[1], dtype=torch.long)
     # only first row, because we dont support batches
     entity_ids = hard_targets[0]
     targets = torch.stack((batch_ids.squeeze(0), entity_ids))
-    
-    
+
     batch_id, entity_id = targets
     positive_scores = scores[0, entity_id]  # Index with entity_ids, take first batch
 
     # get unfiltered ranks: shape: (nnz,)
     ranks = compute_ranks_from_scores(
-        scores=scores[0], positive_scores=positive_scores, easy_targets=easy_targets[0])
+        scores=scores[0], positive_scores=positive_scores, easy_targets=easy_targets[0]
+    )
 
     # First filter using all ranks
-    ranks.optimistic = filter_ranks(ranks=ranks.optimistic, batch_id=torch.zeros_like(ranks.optimistic))
-    ranks.pessimistic = filter_ranks(ranks=ranks.pessimistic, batch_id=torch.zeros_like(ranks.pessimistic))
+    ranks.optimistic = filter_ranks(
+        ranks=ranks.optimistic, batch_id=torch.zeros_like(ranks.optimistic)
+    )
+    ranks.pessimistic = filter_ranks(
+        ranks=ranks.pessimistic, batch_id=torch.zeros_like(ranks.pessimistic)
+    )
     # Then slice to hard targets
-    ranks.optimistic_full = ranks.optimistic
-    ranks.optimistic = ranks.optimistic[:hard_targets.shape[1]]
-    ranks.pessimistic = ranks.pessimistic[:hard_targets.shape[1]]
+    ranks.optimistic = ranks.optimistic[: hard_targets.shape[1]]
+    ranks.pessimistic = ranks.pessimistic[: hard_targets.shape[1]]
     # Compute metrics for hard targets only
     # Compute expected rank with hard answers only
-    batch_id = batch_id[:hard_targets.shape[1]]
+    batch_id = batch_id[: hard_targets.shape[1]]
 
     if hard_targets.shape[1] == 0:
         ranks.weight = None
     else:
-        ranks.weight = torch.ones(hard_targets.shape[1], dtype=torch.float32, device=scores.device)
+        ranks.weight = torch.ones(
+            hard_targets.shape[1], dtype=torch.float32, device=scores.device
+        )
 
     # expected filtered rank: shape: (nnz,)
     expected_rank = torch.full(
-        size=(scores.shape[0],), fill_value=scores.shape[1], device=scores.device)
+        size=(scores.shape[0],), fill_value=scores.shape[1], device=scores.device
+    )
     expected_rank[batch_id] -= torch.arange(hard_targets.shape[1], device=scores.device)
     expected_rank = 0.5 * (1 + 1 + expected_rank.float())
     expected_rank = expected_rank[batch_id]
     ranks.expected_rank = expected_rank
     return ranks
+
 
 class ScoreAggregator:
     """An aggregator for scores."""
@@ -135,7 +165,7 @@ class ScoreAggregator:
         self,
         scores: torch.FloatTensor,
         hard_targets: torch.LongTensor,
-        easy_targets: torch.LongTensor
+        easy_targets: torch.LongTensor,
     ) -> None:
         """
         Process a batch of scores.
@@ -193,36 +223,37 @@ class _RankingMetricAggregator:
         self._data: List[Tuple[Union[int, float], ...]] = []
         self._num_queries = 0  # Add counter for number of queries
 
-    def process_ranks(self, ranks: torch.Tensor, weight: Optional[torch.Tensor]) -> None:
+    def process_ranks(
+        self, ranks: torch.Tensor, weight: Optional[torch.Tensor]
+    ) -> None:
         """Process a tensor of ranks, with optional weights."""
         assert (ranks > 0).all()
         self._num_queries += 1
-        
+
         # Calculate MRR for each hard answer in this query
         mrr_per_answer = ranks.float().reciprocal()
         query_mrr = mrr_per_answer.mean().item()
 
-        self._data.append((
-            ranks.shape[0],  # number of targets in this query
-            ranks.float().mean().item(),  # mean rank - convert to float first
-            query_mrr,  # mean of individual MRRs
-            *(
-                (ranks <= k).float().mean().item()
-                for k in self.ks
-            ),
-        ))
+        self._data.append(
+            (
+                ranks.shape[0],  # number of targets in this query
+                ranks.float().mean().item(),  # mean rank - convert to float first
+                query_mrr,  # mean of individual MRRs
+                *((ranks <= k).float().mean().item() for k in self.ks),
+            )
+        )
 
     def finalize(self) -> Mapping[str, float]:
         """Aggregates ranks into various single-figure metrics."""
-        df = pandas.DataFrame(self._data, columns=[
-            "batch_size",
-            "mean_rank",
-            "mean_reciprocal_rank",
-            *(
-                f"hits_at_{k}"
-                for k in self.ks
-            ),
-        ])
+        df = pandas.DataFrame(
+            self._data,
+            columns=[
+                "batch_size",
+                "mean_rank",
+                "mean_reciprocal_rank",
+                *(f"hits_at_{k}" for k in self.ks),
+            ],
+        )
         result = dict(
             num_ranks=self._num_queries,  # Return number of queries instead of total ranks
         )
@@ -259,8 +290,7 @@ class RankingMetricAggregator(ScoreAggregator):
         self.ks = ks
         self.average = average
         self._aggregators: MutableMapping[str, _RankingMetricAggregator] = {
-            rank_type: _RankingMetricAggregator(ks=ks)
-            for rank_type in RANK_TYPES
+            rank_type: _RankingMetricAggregator(ks=ks) for rank_type in RANK_TYPES
         }
         self._expected_ranks: List[torch.Tensor] = []
         self._expected_ranks_weights: List[Optional[torch.Tensor]] = []
@@ -269,12 +299,17 @@ class RankingMetricAggregator(ScoreAggregator):
         self.runtime_dict: Dict[str, float] = {}
         self.query_type = query_type
 
-    def _store_ranks(self, query: QueryGraphBatch, ranks: torch.Tensor, runtime_ms: Optional[float] = None) -> None:
+    def _store_ranks(
+        self,
+        query: QueryGraphBatch,
+        ranks: torch.Tensor,
+        runtime_ms: Optional[float] = None,
+    ) -> None:
         key = get_key_for_query(query, self.query_type)
         self.ranks_dict[key] = ranks.tolist()
         if runtime_ms is not None:
             self.runtime_dict[key] = runtime_ms
-        
+
     @torch.no_grad()
     def process_scores_(
         self,
@@ -293,16 +328,19 @@ class RankingMetricAggregator(ScoreAggregator):
             easy_targets=easy_targets,
         )
 
-        rank_reciprocal = ranks.realistic.float().reciprocal()
+        # rank_reciprocal = ranks.realistic.float().reciprocal()
 
         self._store_ranks(query, scores, runtime_ms=runtime_ms)
 
         self._aggregators[RANK_OPTIMISTIC].process_ranks(
-            ranks.optimistic, weight=ranks.weight)
+            ranks.optimistic, weight=ranks.weight
+        )
         self._aggregators[RANK_PESSIMISTIC].process_ranks(
-            ranks.pessimistic, weight=ranks.weight)
+            ranks.pessimistic, weight=ranks.weight
+        )
         self._aggregators[RANK_REALISTIC].process_ranks(
-            ranks.realistic, weight=ranks.weight)
+            ranks.realistic, weight=ranks.weight
+        )
         assert ranks.expected_rank is not None
         self._expected_ranks.append(ranks.expected_rank.detach().cpu())
         if ranks.weight is not None:
@@ -316,19 +354,27 @@ class RankingMetricAggregator(ScoreAggregator):
             for key, value in agg.finalize().items():
                 result[f"{clean_type}.{key}"] = value
         self._aggregators.clear()
-        
+
         # adjusted mean rank (index)
-        if len(self._expected_ranks_weights) == 0 or any(w is None for w in self._expected_ranks_weights):
+        if len(self._expected_ranks_weights) == 0 or any(
+            w is None for w in self._expected_ranks_weights
+        ):
             weights = None
         else:
             weights = torch.cat(cast(List[torch.Tensor], self._expected_ranks_weights))
-        expected_mean_rank = _weighted_mean(tensor=torch.cat(self._expected_ranks), weight=weights).item()
-        
+        expected_mean_rank = _weighted_mean(
+            tensor=torch.cat(self._expected_ranks), weight=weights
+        ).item()
+
         # Use clean type for realistic metrics too
         clean_realistic = RANK_REALISTIC.replace("RankType.RANK_", "").lower()
         result[f"{clean_realistic}.expected_mean_rank"] = expected_mean_rank
-        result[f"{clean_realistic}.adjusted_mean_rank"] = result[f"{clean_realistic}.mean_rank"] / expected_mean_rank
-        result[f"{clean_realistic}.adjusted_mean_rank_index"] = 1 - ((result[f"{clean_realistic}.mean_rank"] - 1) / (expected_mean_rank - 1))
+        result[f"{clean_realistic}.adjusted_mean_rank"] = (
+            result[f"{clean_realistic}.mean_rank"] / expected_mean_rank
+        )
+        result[f"{clean_realistic}.adjusted_mean_rank_index"] = 1 - (
+            (result[f"{clean_realistic}.mean_rank"] - 1) / (expected_mean_rank - 1)
+        )
 
         metrics: Metrics = Metrics(result)
         return metrics

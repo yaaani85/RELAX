@@ -1,29 +1,33 @@
-import os
 import logging
-import argparse
-import time
-from typing import List, Dict
-from pathlib import Path
-from dotenv import load_dotenv
-
+import os
 import pickle
-from tqdm import tqdm
-
+import time
+from typing import Dict, List
 
 from gqs.loader import QueryGraphBatch
+from tqdm import tqdm
 
+# from query_evaluation.custom_types import RankerType
+from query_evaluation.dataset import QEDataset
 from query_evaluation.evaluation import RankingMetricAggregator
+
+# from query_evaluation.factory import get_ranker
 from query_evaluation.metrics import Metrics
 from query_evaluation.ranker import Ranker
-from query_evaluation.custom_types import RankerType
-from query_evaluation.factory import get_ranker
-from query_evaluation.dataset import QEDataset
 from query_evaluation.utils import get_key_for_query
 
+
 class QueryEvaluationEngine:
-    def __init__(self, dataset: QEDataset, rankers: List[Ranker], max_queries: int | None = None, write_to_file: bool = False):
+    def __init__(
+        self,
+        dataset: QEDataset,
+        rankers: List[Ranker],
+        max_queries: int | None = None,
+        write_to_file: bool = False,
+    ):
         self.dataset = dataset
         self.test_queries = dataset.test_queries
+        # TODO look into len
         self.max_queries = max_queries or len(self.test_queries)
         self.rankers = rankers
         self.metric_aggregators = {
@@ -34,20 +38,21 @@ class QueryEvaluationEngine:
 
     def evaluate(self) -> Dict[str, Metrics]:
         """Execute the evaluation pipeline for all rankers."""
-        query_type = self.dataset.query_type
 
         for query_idx, query in tqdm(
-            enumerate(self.test_queries), 
+            enumerate(self.test_queries),
             desc="Evaluating queries",
-            total=min(self.max_queries, len(self.test_queries))
-        ): 
+            total=min(self.max_queries, len(self.test_queries)),
+        ):
             if query_idx >= self.max_queries:
                 break
             try:
                 self._process_query(query, query_idx)
 
             except TimeoutError as e:
-                logging.warning(f"Timeout occurred while processing query {query_idx, query.edge_index, query.edge_type}: {e}")
+                logging.warning(
+                    f"Timeout occurred while processing query {query_idx, query.edge_index, query.edge_type}: {e}"
+                )
                 timeout_key = get_key_for_query(query, self.dataset.query_type)
                 for ranker in self.rankers:
                     aggregator = self.metric_aggregators[ranker.__class__.__name__]
@@ -56,10 +61,7 @@ class QueryEvaluationEngine:
 
         results = self._finalize_results()
 
-        
         return results
-    
-   
 
     def _process_query(self, query: QueryGraphBatch, query_idx: int) -> None:
         """Process a single query for all rankers."""
@@ -69,7 +71,6 @@ class QueryEvaluationEngine:
             scores = ranker.rank(query_idx, query)
             runtime_ms = (time.perf_counter() - start_time) * 1000
 
-
             aggregator = self.metric_aggregators[ranker.__class__.__name__]
             aggregator.average = "micro"
             aggregator.process_scores_(
@@ -77,7 +78,7 @@ class QueryEvaluationEngine:
                 scores=scores.unsqueeze(0),
                 hard_targets=query.hard_targets.unsqueeze(0),
                 easy_targets=query.easy_targets.unsqueeze(0),
-                runtime_ms=runtime_ms
+                runtime_ms=runtime_ms,
             )
 
     def _finalize_results(self) -> Dict[str, Metrics]:
@@ -103,41 +104,13 @@ class QueryEvaluationEngine:
     ) -> None:
         """Write per-query metrics to files for each ranker."""
         # Create directories
-        directory = f"results/scores/{self.dataset.repository_id}/{self.dataset.query_type}"
+        directory = (
+            f"results/scores/{self.dataset.repository_id}/{self.dataset.query_type}"
+        )
         os.makedirs(directory, exist_ok=True)
 
         # # Write MRR values (keep existing file unchanged)
         # scores_filename = f"{directory}/{ranker_name}_scores.pkl"
         runtimes_filename = f"{directory}/{ranker_name}_runtime_ms.pkl"
-        with open(runtimes_filename, 'wb') as f:
+        with open(runtimes_filename, "wb") as f:
             pickle.dump(runtime_dict, f)
-            
-
-#Quick testing
-if __name__ == "__main__":
-    parser = argparse.ArgumentParser()
-    parser.add_argument('--write-to-file', action='store_true',
-                       help='Write per-query metrics to files')
-    
-    args = parser.parse_args()
-
-    # Load environment variables
-    load_dotenv()
-
-    # Configure logging based on environment variable
-    log_level = os.getenv('LOG_LEVEL', 'INFO').upper()
-    logging.basicConfig(
-        level=getattr(logging, log_level),
-        format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
-    )
-    # Get repository ID from environment variable, fallback to harrypotterdev if not set
-    repository_id = os.getenv("GRAPH_DB_REPO_ID", "harrypotterdev")
-    logging.info(f"Using repository ID: {repository_id}")
-    dataset = QEDataset(repository_id, Path("../../datasets/"))
-    rankers = [get_ranker(RankerType.RELAXED_ANCHOR, dataset, repository_id)]
-    engine = QueryEvaluationEngine(
-        dataset, 
-        rankers,
-        write_to_file=args.write_to_file
-    )
-    metrics = engine.evaluate()

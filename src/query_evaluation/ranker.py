@@ -1,47 +1,56 @@
+import logging
 from abc import ABC, abstractmethod
 from collections import defaultdict
 from typing import Dict, List, Optional, Tuple
-import logging
 
 import torch
-
-from gqs.loader import QueryGraphBatch
+from gqs.mapping import EntityMapper, RelationMapper
 from gqs.query_representation.torch import TorchQuery
-from gqs.mapping import RelationMapper, EntityMapper
 
+from query_evaluation.dataset import QEDataset
 from query_evaluation.graph.graph import HashVertexGraph
 from query_evaluation.triple_store import TripleStore
-from query_evaluation.dataset import QEDataset
 
 
 class Ranker(ABC):
     """Base class for query ranking implementations.
-    
+
     Args:
         dataset (QEDataset): The dataset containing entity and relation mappings
         triple_store (TripleStore, optional): Triple store for query execution
     """
-    def __init__(self, dataset: QEDataset, triple_store: Optional[TripleStore] = None) -> None:
+
+    def __init__(
+        self, dataset: QEDataset, triple_store: Optional[TripleStore] = None
+    ) -> None:
         self.dataset = dataset
         self.triple_store = triple_store
 
     @abstractmethod
-    def rank(self, query_idx: int, query: TorchQuery, return_intermediate_entities: bool = False) -> torch.Tensor:
+    def rank(
+        self,
+        query_idx: int,
+        query: TorchQuery,
+    ) -> torch.Tensor:
         """Rank entities based on the given query.
-        
+
         Args:
             query (TorchQuery): The query to rank entities for
-            
+
         Returns:
             torch.Tensor: Scores for each entity in the dataset
         """
         pass
 
     def rank_batch(self, queries: List[TorchQuery]) -> torch.Tensor:
-        return torch.stack([self.rank(query_idx, query) for query_idx, query in enumerate(queries)])
+        return torch.stack(
+            [self.rank(query_idx, query) for query_idx, query in enumerate(queries)]
+        )
 
-def convertRDF_to_ID_graph(rdf_graph: HashVertexGraph[str, str],
-                           e2id: EntityMapper, r2id: RelationMapper) -> HashVertexGraph[int, int]:
+
+def convertRDF_to_ID_graph(
+    rdf_graph: HashVertexGraph[str, str], e2id: EntityMapper, r2id: RelationMapper
+) -> HashVertexGraph[int, int]:
 
     converted: HashVertexGraph[int, int] = HashVertexGraph()
 
@@ -59,70 +68,98 @@ def convertRDF_to_ID_graph(rdf_graph: HashVertexGraph[str, str],
 
 class BaseFrequencyRanker(Ranker, ABC):
     """Abstract base class for frequency-based rankers to reduce code duplication"""
-    def __init__(self, dataset: QEDataset, triple_store: Optional[TripleStore] = None) -> None:
+
+    def __init__(
+        self, dataset: QEDataset, triple_store: Optional[TripleStore] = None
+    ) -> None:
         super().__init__(dataset, triple_store)
         self.graph: HashVertexGraph[int, int] = self._convert_graph(dataset)
         self._frequencies = self._calculate_frequencies()
-    
+
     def _convert_graph(self, dataset: QEDataset) -> HashVertexGraph[int, int]:
         return convertRDF_to_ID_graph(
             dataset.train_and_validation_graph,
             dataset.entity_mapper,
-            dataset.relation_mapper
+            dataset.relation_mapper,
         )
-    
+
     @abstractmethod
     def _calculate_frequencies(self) -> torch.Tensor:
         pass
 
+
 class InDegreeRanker(BaseFrequencyRanker):
     def _calculate_frequencies(self) -> torch.Tensor:
-        frequencies = torch.zeros((self.dataset.entity_mapper.number_of_real_entities()))
+        frequencies = torch.zeros(
+            (self.dataset.entity_mapper.number_of_real_entities())
+        )
         for s in self.graph.get_vertices():
             for p, o in self.graph.iterate_outgoing_edges_label_and_target(s):
                 # Only count if relation ID is even (forward relation)
                 if p % 2 == 0:
                     frequencies[o] += 1
         # Normalize by number of forward edges only
-       
+
         return frequencies / torch.sum(frequencies)
 
-    def rank(self, query_idx: int, query: TorchQuery) -> torch.Tensor:
+    def rank(
+        self,
+        query_idx: int,
+        query: TorchQuery,
+    ) -> torch.Tensor:
         return self._frequencies
+
 
 class OutDegreeRanker(BaseFrequencyRanker):
     def _calculate_frequencies(self) -> torch.Tensor:
-        frequencies = torch.zeros((self.dataset.entity_mapper.number_of_real_entities()))
+        frequencies = torch.zeros(
+            (self.dataset.entity_mapper.number_of_real_entities())
+        )
         for s in self.graph.get_vertices():
             for p, _ in self.graph.iterate_outgoing_edges_label_and_target(s):
                 # Only count if relation ID is even (forward relation)
                 if p % 2 == 0:
                     frequencies[s] += 1
         # Normalize by number of forward edges only
-        forward_edge_count = sum(1 for s in self.graph.get_vertices() 
-                               for p, _ in self.graph.iterate_outgoing_edges_label_and_target(s)
-                               if p % 2 == 0)
-        
-        return frequencies / forward_edge_count if forward_edge_count > 0 else frequencies
+        forward_edge_count = sum(
+            1
+            for s in self.graph.get_vertices()
+            for p, _ in self.graph.iterate_outgoing_edges_label_and_target(s)
+            if p % 2 == 0
+        )
 
-    def rank(self, query_idx: int, query: TorchQuery) -> torch.Tensor:
+        return (
+            frequencies / forward_edge_count if forward_edge_count > 0 else frequencies
+        )
+
+    def rank(
+        self,
+        query_idx: int,
+        query: TorchQuery,
+    ) -> torch.Tensor:
         return self._frequencies
 
+
 class IndegreeGivenRelationRanker(Ranker):
-    def __init__(self, dataset: QEDataset, triple_store: TripleStore = None) -> None:
+    def __init__(
+        self, dataset: QEDataset, triple_store: Optional[TripleStore] = None
+    ) -> None:
         super().__init__(dataset, triple_store)
         self.num_entities = dataset.entity_mapper.number_of_real_entities()
         self.num_relations = dataset.relation_mapper.number_of_relation_types()
 
         RDF_graph: HashVertexGraph[str, str] = dataset.train_and_validation_graph
         graph: HashVertexGraph[int, int] = convertRDF_to_ID_graph(
-            RDF_graph, dataset.entity_mapper, dataset.relation_mapper)
+            RDF_graph, dataset.entity_mapper, dataset.relation_mapper
+        )
 
         vertices = list(graph.get_vertices())
-        
+
         # Initialize frequencies
-        self.frequencies_given_relation = torch.zeros((self.num_relations, self.num_entities))
-        
+        self.frequencies_given_relation = torch.zeros(
+            (self.num_relations, self.num_entities)
+        )
+
         # Calculate frequencies - count all relations
         for s in vertices:
             for p, o in graph.iterate_outgoing_edges_label_and_target(s):
@@ -132,9 +169,15 @@ class IndegreeGivenRelationRanker(Ranker):
         for r in range(self.num_relations):
             relation_sum = self.frequencies_given_relation[r].sum()
             if relation_sum > 0:
-                self.frequencies_given_relation[r] = self.frequencies_given_relation[r] / relation_sum
+                self.frequencies_given_relation[r] = (
+                    self.frequencies_given_relation[r] / relation_sum
+                )
 
-    def rank(self, query_idx: int, query: TorchQuery) -> torch.Tensor:
+    def rank(
+        self,
+        query_idx: int,
+        query: TorchQuery,
+    ) -> torch.Tensor:
         # Find the edge that points to the target
         for edge_id, tail in enumerate(query.edge_index[1]):
             if self.dataset.entity_mapper.is_entity_target(int(tail.item())):
@@ -142,23 +185,30 @@ class IndegreeGivenRelationRanker(Ranker):
                 edge_type = int(query.edge_type[edge_id].item())
                 # Return frequencies for this relation
                 return self.frequencies_given_relation[edge_type]
-                
-  
+
+        raise ValueError(f"No edge points to a target entity in query {query_idx}")
+
+
 class OutDegreeGivenRelationRanker(Ranker):
-    def __init__(self, dataset: QEDataset, triple_store: TripleStore = None) -> None:
+    def __init__(
+        self, dataset: QEDataset, triple_store: Optional[TripleStore] = None
+    ) -> None:
         super().__init__(dataset, triple_store)
         self.num_entities = dataset.entity_mapper.number_of_real_entities()
         self.num_relations = dataset.relation_mapper.number_of_relation_types()
 
         RDF_graph: HashVertexGraph[str, str] = dataset.train_and_validation_graph
         graph: HashVertexGraph[int, int] = convertRDF_to_ID_graph(
-            RDF_graph, dataset.entity_mapper, dataset.relation_mapper)
+            RDF_graph, dataset.entity_mapper, dataset.relation_mapper
+        )
 
         vertices = list(graph.get_vertices())
-        
+
         # Initialize frequencies
-        self.frequencies_given_relation = torch.zeros((self.num_relations, self.num_entities))
-        
+        self.frequencies_given_relation = torch.zeros(
+            (self.num_relations, self.num_entities)
+        )
+
         # Calculate frequencies - count outgoing edges for each entity per relation
         for s in vertices:
             for p, o in graph.iterate_outgoing_edges_label_and_target(s):
@@ -168,9 +218,15 @@ class OutDegreeGivenRelationRanker(Ranker):
         for r in range(self.num_relations):
             relation_sum = self.frequencies_given_relation[r].sum()
             if relation_sum > 0:
-                self.frequencies_given_relation[r] = self.frequencies_given_relation[r] / relation_sum
+                self.frequencies_given_relation[r] = (
+                    self.frequencies_given_relation[r] / relation_sum
+                )
 
-    def rank(self, query_idx: int, query: TorchQuery) -> torch.Tensor:
+    def rank(
+        self,
+        query_idx: int,
+        query: TorchQuery,
+    ) -> torch.Tensor:
         # Find the edge that points to the target
         for edge_id, tail in enumerate(query.edge_index[1]):
             if self.dataset.entity_mapper.is_entity_target(int(tail.item())):
@@ -178,44 +234,50 @@ class OutDegreeGivenRelationRanker(Ranker):
                 edge_type = int(query.edge_type[edge_id].item())
                 # Return frequencies for this relation
                 return self.frequencies_given_relation[edge_type]
-                
+
         # If no target found (shouldn't happen), return uniform distribution
         return torch.ones(self.num_entities) / self.num_entities
+
 
 class RelaxedAnchorRanker:
     def __init__(self, dataset: QEDataset, triple_store: TripleStore):
         self.dataset = dataset
         self.triple_store = triple_store
+        self.stage = 0
 
     # Public methods first
-    def rank(self, query_idx: int, query: TorchQuery, return_intermediate_entities: bool = False, stage=0) -> Tuple[torch.Tensor, Dict]:
+    def rank(
+        self,
+        query_idx: int,
+        query: TorchQuery,
+    ) -> torch.Tensor:
+        scores = torch.zeros(self.dataset.entity_mapper.number_of_real_entities())
         sparql_query = self._build_relaxed_sparql_query(query)
         self.current_query = sparql_query
+        if sparql_query is None:
+            return scores
         results = self.triple_store.execute_query(sparql_query)
-        
-        scores = torch.zeros(self.dataset.entity_mapper.number_of_real_entities())
+
         intermediate_entities = set()
         target_counts = defaultdict(float)  # Use float to accumulate counts
-        
+
         for binding in results.get("results", {}).get("bindings", []):
             target = binding.get("t", {}).get("value")
             intermediate = binding.get("v1", {}).get("value")
             count = float(binding.get("count", {}).get("value", 0))
-            
+
             if target:
                 entity_id = self.dataset.entity_mapper.lookup(target)
                 target_counts[entity_id] += count  # Accumulate counts for each target
-            
+
             if intermediate:
                 int_id = self.dataset.entity_mapper.lookup(intermediate)
                 intermediate_entities.add(int_id)
-        
+
         # Set final scores from accumulated counts
         for entity_id, total_count in target_counts.items():
             scores[entity_id] = total_count
 
-        if return_intermediate_entities:
-            return scores, {'intermediate_entities': list(intermediate_entities)}
         return scores
 
     def _analyze_query(self, query: TorchQuery) -> Optional[dict]:
@@ -224,69 +286,73 @@ class RelaxedAnchorRanker:
         edge_types = query.edge_type
         num_edges = query.get_number_of_triples()
         target_edges = []  # (edge_idx, is_target_subject)
-        constants = []     # (edge_idx, node_id, is_subject)
+        constants = []  # (edge_idx, node_id, is_subject)
         variables = set()  # variable node IDs
-        
+
         for i in range(num_edges):
             subj = edge_index[0, i].item()
             obj = edge_index[1, i].item()
-            
+            subj = int(subj)
+            obj = int(obj)
+
             # Track target positions
             if self.dataset.entity_mapper.is_entity_target(subj):
                 target_edges.append((i, True))
             if self.dataset.entity_mapper.is_entity_target(obj):
                 target_edges.append((i, False))
-                
+
             # Track constants
-            if not self.dataset.entity_mapper.is_entity_variable(subj) and not self.dataset.entity_mapper.is_entity_target(subj):
+            if not self.dataset.entity_mapper.is_entity_variable(
+                subj
+            ) and not self.dataset.entity_mapper.is_entity_target(subj):
                 constants.append((i, subj, True))
-            if not self.dataset.entity_mapper.is_entity_variable(obj) and not self.dataset.entity_mapper.is_entity_target(obj):
+            if not self.dataset.entity_mapper.is_entity_variable(
+                obj
+            ) and not self.dataset.entity_mapper.is_entity_target(obj):
                 constants.append((i, obj, False))
-                
+
             # Track variables
             if self.dataset.entity_mapper.is_entity_variable(subj):
                 variables.add(subj)
             if self.dataset.entity_mapper.is_entity_variable(obj):
                 variables.add(obj)
-        
+
         return {
-            'num_edges': num_edges,
-            'edge_index': edge_index,
-            'edge_types': edge_types,
-            'target_edges': target_edges,
-            'constants': constants,
-            'variables': variables,
+            "num_edges": num_edges,
+            "edge_index": edge_index,
+            "edge_types": edge_types,
+            "target_edges": target_edges,
+            "constants": constants,
+            "variables": variables,
         }
-    
-    
+
     # Private methods after
     def _build_relaxed_sparql_query(self, query: TorchQuery) -> Optional[str]:
         query_info = self._analyze_query(query)
         # print(f"Query info: {query_info}")
         if query_info is None:
             return None
-            
-        match query_info['num_edges']:
+
+        match query_info["num_edges"]:
             case 1:
                 return self._handle_one_edge(
-                    query_info['target_edges'], 
-                    query_info['edge_types']
+                    query_info["target_edges"], query_info["edge_types"]
                 )
             case 2:
                 return self._handle_two_edges(
-                    query_info['target_edges'], 
-                    query_info['constants'],
-                    query_info['variables'], 
-                    query_info['edge_index'], 
-                    query_info['edge_types']
+                    query_info["target_edges"],
+                    query_info["constants"],
+                    query_info["variables"],
+                    query_info["edge_index"],
+                    query_info["edge_types"],
                 )
             case 3:
                 return self._handle_three_edges(
-                    query_info['target_edges'], 
-                    query_info['constants'],
-                    query_info['variables'], 
-                    query_info['edge_index'], 
-                    query_info['edge_types']
+                    query_info["target_edges"],
+                    query_info["constants"],
+                    query_info["variables"],
+                    query_info["edge_index"],
+                    query_info["edge_types"],
                 )
             case _:
                 return None
@@ -297,10 +363,10 @@ class RelaxedAnchorRanker:
 
     def _get_sparql_select_count(self, use_distinct: bool = False) -> str:
         """Helper function to generate SPARQL SELECT and COUNT clause.
-        
+
         Args:
             use_distinct (bool): Whether to use COUNT(DISTINCT ?a) or COUNT(*)
-            
+
         Returns:
             str: SPARQL SELECT clause with appropriate COUNT
         """
@@ -309,7 +375,7 @@ class RelaxedAnchorRanker:
 
     def _get_sparql_group_by(self) -> str:
         """Helper function to generate SPARQL GROUP BY and ORDER BY clause.
-        
+
         Returns:
             str: Standard GROUP BY and ORDER BY clause
         """
@@ -329,72 +395,78 @@ class RelaxedAnchorRanker:
         3i: ?a1 -> target <- ?a2 <- ?a3
         """
         sparql = "SELECT ?t ?count WHERE {\n"
-        
+
         # Generate subqueries
         for i in range(len(target_edges)):
             rel_uri = self._get_relation_uri(edge_types[i])
             sparql += f"""
     {{
-      SELECT ?t (COUNT(*) as ?inner{i+1}) WHERE {{
+      SELECT ?t (COUNT(*) as ?inner{i + 1}) WHERE {{
         ?a{i} {rel_uri} ?t .
       }} GROUP BY(?t)
     }}"""
-        
+
         # Bind multiplication of counts
         sparql += "\n    BIND("
-        count_terms = [f"?inner{i+1}" for i in range(len(target_edges))]
+        count_terms = [f"?inner{i + 1}" for i in range(len(target_edges))]
         sparql += "*".join(count_terms)
         sparql += " AS ?count)\n"
-        
+
         sparql += "} ORDER BY DESC(?count)"
-        
+
         return sparql
-    
-    def _handle_two_edges(self, target_edges, constants, variables, edge_index, edge_types):
+
+    def _handle_two_edges(
+        self, target_edges, constants, variables, edge_index, edge_types
+    ):
         """Handle 2p and 2i queries"""
         if len(target_edges) == 2:
             return self._handle_intersection(target_edges, edge_types)
-        
+
         rel1_uri = self._get_relation_uri(edge_types[0])
         rel2_uri = self._get_relation_uri(edge_types[1])
-        
+
         sparql = self._get_sparql_select_count(use_distinct=False)
         sparql += f"  ?a {rel1_uri} ?v1 .\n"
         sparql += f"  ?v1 {rel2_uri} ?t .\n"
         sparql += self._get_sparql_group_by()
         return sparql
 
-    def _handle_two_i_one_p(self, target_edges, constants, variables, edge_index, edge_types):
+    def _handle_two_i_one_p(
+        self, target_edges, constants, variables, edge_index, edge_types
+    ):
         """Handle 2i-1p queries: ?a1 -> var -> target"""
         sparql = self._get_sparql_select_count(use_distinct=False)
-        
+
         rel1_uri = self._get_relation_uri(edge_types[0])
         rel2_uri = self._get_relation_uri(edge_types[1])
         rel3_uri = self._get_relation_uri(edge_types[2])
-        
+
         sparql += f"  ?a1 {rel1_uri} ?v .\n"
         sparql += f"  ?a2 {rel2_uri} ?v .\n"
         sparql += f"  ?v {rel3_uri} ?t .\n"
-        
+
         sparql += self._get_sparql_group_by()
         return sparql
 
     def _handle_one_p_two_i(self, target_edges, edge_types):
         """Handle 1p-2i queries: ?a1 -> ?v -> target <- ?a2"""
         sparql = self._get_sparql_select_count(use_distinct=False)
-        
+
         rel1_uri = self._get_relation_uri(edge_types[0])
         rel2_uri = self._get_relation_uri(edge_types[1])
         rel3_uri = self._get_relation_uri(edge_types[2])
-        
+
         sparql += f"  ?a1 {rel1_uri} ?v .\n"
         sparql += f"  ?v {rel2_uri} ?t .\n"
         sparql += f"  ?a2 {rel3_uri} ?t .\n"
-        
+
         sparql += self._get_sparql_group_by()
         return sparql
 
-    def _handle_three_edges(self, target_edges, constants, variables, edge_index, edge_types):
+    def _handle_three_edges(
+        self, target_edges, constants, variables, edge_index, edge_types
+    ):
         """Handle 3p, 3i, 2i1p, and 1p2i queries"""
         if len(target_edges) == 3:  # 3i case
             return self._handle_intersection(target_edges, edge_types)
@@ -405,18 +477,20 @@ class RelaxedAnchorRanker:
                 return self._handle_one_p_two_i(target_edges, edge_types)
         elif len(target_edges) == 1:  # Could be 3p or 2i1p
             target_pos = target_edges[0][0]
-            
+
             # Check if it's a 2i1p pattern by looking for two edges pointing to the same variable
             var_counts = defaultdict(int)
             for i in range(edge_index.shape[1]):
                 obj = edge_index[1, i].item()
                 if obj in variables:
                     var_counts[obj] += 1
-            
+
             # If any variable has 2 incoming edges, it's a 2i1p pattern
             if any(count >= 2 for count in var_counts.values()):
-                return self._handle_two_i_one_p(target_edges, constants, variables, edge_index, edge_types)
-            
+                return self._handle_two_i_one_p(
+                    target_edges, constants, variables, edge_index, edge_types
+                )
+
             # Otherwise it's a 3p pattern
             if target_pos == 2:
                 sparql = self._get_sparql_select_count(use_distinct=False)
@@ -424,41 +498,38 @@ class RelaxedAnchorRanker:
                 rel2_uri = self._get_relation_uri(edge_types[1])
                 rel3_uri = self._get_relation_uri(edge_types[2])
 
-                if stage == 0:
-                    
+                if self.stage == 0:
                     # For 3p, we only relax the anchor
                     sparql += f"  ?a {rel1_uri} ?v1 .\n"
                     sparql += f"  ?v1 {rel2_uri} ?v2 .\n"
                     sparql += f"  ?v2 {rel3_uri} ?t .\n"
-                    
+
                     sparql += self._get_sparql_group_by()
                     return sparql
-                
-                if stage ==1:
+
+                if self.stage == 1:
                     sparql += f"  ?v1 {rel2_uri} ?v2 .\n"
                     sparql += f"  ?v2 {rel3_uri} ?t .\n"
-                    
+
                     sparql += self._get_sparql_group_by()
                     return sparql
-                if stage ==2:
+                if self.stage == 2:
                     sparql += f"  ?v2 {rel3_uri} ?t .\n"
                     sparql += self._get_sparql_group_by()
                     return sparql
-
-
 
     def _get_entity_uri(self, entity_id: int) -> str:
         """Convert entity ID to its URI representation for SPARQL queries.
-        
+
         Args:
             entity_id: The internal ID of the entity
-            
+
         Returns:
             Thge full URI string wrapped in < > for SPARQL
         """
         # Get entity URI from mapper
         entity_uri = self.dataset.entity_mapper.inverse_lookup(entity_id)
-        
+
         # Wrap in <> for SPARQL
         return f"<{entity_uri}>"
 
@@ -469,50 +540,68 @@ class RelaxedAnchorRanker:
             # Check both subject and object positions
             subj = query.edge_index[0, node_idx].item()
             obj = query.edge_index[1, node_idx].item()
-            
+            subj = int(subj)
+            obj = int(obj)
+
             # Add if not a targete
             if not self.dataset.entity_mapper.is_entity_target(subj):
                 constants.append(subj)
             if not self.dataset.entity_mapper.is_entity_target(obj):
                 constants.append(obj)
-            
+
         print(f"Query edges: {query.edge_index.tolist()}")  # Debug
         print(f"Constants found: {constants}")  # Debug
         return constants
 
+
 class CombinedRanker(Ranker):
-    """ RELAX (TMLR)
+    """RELAX (TMLR)
     Combines a primary ranker with optional tie-breaking strategies.
     Tie breakers can only break ties within the same score group from the primary ranker.
-    
+
     Args:
         dataset: The dataset containing entity and relation mappings
         primary_ranker: Main ranker that determines initial ordering
         tie_breakers: Optional list of rankers to successively break ties
     """
-    def __init__(self, dataset: QEDataset, primary_ranker: Ranker, tie_breakers: List[Ranker] = None) -> None:
+
+    def __init__(
+        self,
+        dataset: QEDataset,
+        primary_ranker: Ranker | RelaxedAnchorRanker,
+        tie_breakers: List[
+            Ranker
+            | RelaxedAnchorRanker
+            | IndegreeGivenRelationRanker
+            | OutDegreeGivenRelationRanker
+        ] = [],
+    ) -> None:
         super().__init__(dataset, None)
         self.primary_ranker = primary_ranker
-        self.tie_breakers = tie_breakers or []
+        self.tie_breakers = tie_breakers
 
-    def rank(self, query_idx: int, query: TorchQuery) -> torch.Tensor:
+    def rank(
+        self,
+        query_idx: int,
+        query: TorchQuery,
+    ) -> torch.Tensor:
         try:
             # Get initial scores and ranks
             scores = self.primary_ranker.rank(query_idx, query)
             ranks = self._compute_initial_ranks(scores)
-            
+
             # Apply each tie breaker in sequence
-            stage=1
+            self.stage = 1
             for tie_breaker in self.tie_breakers:
                 ranks = self._break_ties(ranks, tie_breaker, query_idx, query)
-                stage+=1
-            
+                self.stage += 1
+
             # Convert final ranks back to scores (higher = better)
             return len(ranks) - ranks
-            
+
         except Exception as e:
             logging.error(f"Primary ranker failed: {str(e)}")
-            if self.tie_breakers:
+            if len(self.tie_breakers) > 0:
                 return self.tie_breakers[0].rank(query_idx, query)
             return torch.ones(self.dataset.entity_mapper.number_of_real_entities())
 
@@ -521,60 +610,38 @@ class CombinedRanker(Ranker):
         # Sort descending (-scores) to get indices
         sorted_indices = torch.argsort(-scores)
         sorted_scores = scores[sorted_indices]
-        
+
         # Create ranks using searchsorted to handle ties
         ranks = torch.zeros_like(scores, dtype=torch.long)
         boundaries = torch.searchsorted(-sorted_scores, -sorted_scores)
         ranks[sorted_indices] = boundaries
         return ranks
 
-    def _break_ties(self, ranks: torch.Tensor, tie_breaker: Ranker, query_idx: int, query: TorchQuery) -> torch.Tensor:
+    def _break_ties(
+        self,
+        ranks: torch.Tensor,
+        tie_breaker: Ranker
+        | RelaxedAnchorRanker
+        | IndegreeGivenRelationRanker
+        | OutDegreeGivenRelationRanker,
+        query_idx: int,
+        query: TorchQuery,
+    ) -> torch.Tensor:
         """Apply tie-breaking to all tied groups using the given ranker."""
         unique_ranks = torch.unique(ranks)
-        
+
         for r in unique_ranks:
             tied_indices = torch.where(ranks == r)[0]
-            
+
             if len(tied_indices) > 1:  # Only process ties
                 # Get tie breaker scores for the tied entities
                 tiebreaker_scores = tie_breaker.rank(query_idx, query)
                 group_scores = tiebreaker_scores[tied_indices]
-                
+
                 # Sort within group
                 sorted_indices = torch.argsort(-group_scores)
                 sorted_scores = group_scores[sorted_indices]
                 group_ranks = torch.searchsorted(-sorted_scores, -sorted_scores)
                 ranks[tied_indices[sorted_indices]] = r + group_ranks
-        
+
         return ranks
-
-class HybridRanker(Ranker):
-    def __init__(self, dataset: QEDataset, primary_ranker: Ranker, tie_breakers: Ranker):
-        super().__init__(dataset)
-        self.primary_ranker = primary_ranker  # Relaxed Anchor
-        self.tie_breakers = tie_breakers[0]   # CQD
-        self.total_duplicates = 0
-        self.total_filtered_targets = 0
-        self.total_hard_targets = 0
-
-    def rank(self, query_idx: int, query: TorchQuery) -> torch.Tensor:
-        # Get scores and intermediate entities from Relaxed Anchor
-        scores, intermediate_info = self.primary_ranker.rank(query_idx, query, return_intermediate_entities=True)
-        # Use CQD with these intermediate entities
-        scores = scores / torch.sum(scores + 1e-10)
-        #print(f"Intermediate entities: {intermediate_info['intermediate_entities']}")
-        if intermediate_info['intermediate_entities']:
-            cqd_scores = self.tie_breakers.rank(
-                query_idx, 
-                query, 
-                relaxed_targets=intermediate_info['intermediate_entities']
-               # relaxed_targets=None
-            )
-            self.total_duplicates += len(cqd_scores) - len(set(cqd_scores))
-            #anchor_mask = (scores == 0)
-            
-
-            return cqd_scores
-        logging.info("No intermediates found")
-        return scores  # Fallback to Relaxed Anchor scores if no intermediates found
-

@@ -1,21 +1,10 @@
 """Evaluation utilities."""
+
 from __future__ import annotations
-import logging
-from abc import abstractmethod
-import dataclasses
 
-from query_evaluation.custom_types import FloatTensor, LongTensor
+__all__ = ["Metrics"]
 
-__all__ = [
-    "Metrics"
-]
 
-logger = logging.getLogger(__name__)
-
-MICRO_AVERAGE = "micro"
-MACRO_AVERAGE = "macro"
-
-@dataclasses.dataclass
 class Metrics:
     def __init__(self, metrics: dict[str, float]) -> None:
         self.metrics = metrics
@@ -32,7 +21,7 @@ class Metrics:
         # Group metrics by their prefix (everything before the dot)
         grouped_metrics = {}
         max_length = 0
-        
+
         for key, value in self.metrics.items():
             if "." in key:
                 prefix, metric = key.split(".")
