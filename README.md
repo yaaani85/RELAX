@@ -4,7 +4,8 @@
 ## About The Project
 
 
-This project provides a suite of query evaluation tools for analyzing and determining the hardness of datasets. 
+This project corresponds to the paper: "Counting Still Counts: Understanding Neural Complex Query Answering Through Query Relaxation" published at TMLR (2026).
+
 
 ### Rankers
 The project implements multiple ranking strategies:
@@ -13,6 +14,7 @@ The project implements multiple ranking strategies:
 - **IndegreeGivenRelationRanker**: Considers relationship types when ranking based on incoming edges
 - **RELAXedAnchorRanker**: Uses SPARQL queries to rank entities based on relaxed anchor patterns on the train and validation graphs
 
+RELAX, as implemented in the paper uses: [RELAXedAnchorRanker, IndegreeGivenRelationRanker, InDegreeRanker]
 
 ## Getting Started
 
@@ -31,8 +33,7 @@ To use this project, you'll need access to a GraphDB and Python 3.8 or higher in
 
 1. Clone the repository
    ```sh
-   git clone https://github.com/lr-vu/query_evaluation
-
+   git clone https://github.com/yaaani85/RELAX 
    ```
 
 2. Install the package in development mode
