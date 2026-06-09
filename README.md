@@ -4,7 +4,19 @@
 ## About The Project
 
 
-This project corresponds to the paper: "Counting Still Counts: Understanding Neural Complex Query Answering Through Query Relaxation" published at TMLR (2026).
+This project corresponds to the paper: "Counting Still Counts: Understanding Neural Complex Query Answering Through Query Relaxation" published at TMLR (2026). If you find our work useful, please use the following citation:
+
+```bibtex
+@article{
+brunink2026counting,
+title={Counting Still Counts: Understanding Neural Complex Query Answering Through Query Relaxation},
+author={Yannick Brunink and Daniel Daza and Yunjie He and Michael Cochez},
+journal={Transactions on Machine Learning Research},
+issn={2835-8856},
+year={2026},
+url={https://openreview.net/forum?id=YVFxB6bkeC}
+}
+```
 
 
 ### Rankers
